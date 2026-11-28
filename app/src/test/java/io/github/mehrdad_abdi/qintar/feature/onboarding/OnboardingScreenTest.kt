@@ -35,7 +35,7 @@ class OnboardingScreenTest {
     }
 
     @Test
-    fun `the tour walks through the ranks, the language, and the goal and reminder, then starts`() {
+    fun `the tour walks through the language, the ranks, and the goal and reminder, then starts`() {
         val app = DomainFixture()
         open(app)
 
@@ -46,14 +46,15 @@ class OnboardingScreenTest {
         compose.onNodeWithText("غافلان", substring = true).assertExists()
         compose.onNodeWithTag(OnboardingTags.NEXT).performClick()
 
-        compose.onNodeWithText("Welcome").assertIsDisplayed()
-        compose.onNodeWithText("Read a little every day").assertIsDisplayed()
-        compose.onNodeWithTag(OnboardingTags.NEXT).performClick()
-
+        // The language comes before the ranks, so they are shown in it (owner, 2026-11-28).
         compose.onNodeWithText("Choose your language").assertIsDisplayed()
         compose.onNodeWithTag(OnboardingTags.LANGUAGE_PREFIX + AppLanguage.ARABIC.name).performClick()
         compose.waitForIdle()
         assertEquals(AppLanguage.ARABIC, app.prefs.current.language)
+        compose.onNodeWithTag(OnboardingTags.NEXT).performClick()
+
+        compose.onNodeWithText("Welcome").assertIsDisplayed()
+        compose.onNodeWithText("Read a little every day").assertIsDisplayed()
         compose.onNodeWithTag(OnboardingTags.NEXT).performClick()
 
         compose.onNodeWithText("A goal and a reminder").assertIsDisplayed()
@@ -88,7 +89,7 @@ class OnboardingScreenTest {
         compose.onNodeWithTag(OnboardingTags.NEXT).performClick()
         compose.onNodeWithTag(OnboardingTags.NEXT).performClick()
         compose.onNodeWithTag(OnboardingTags.BACK).performClick()
-        compose.onNodeWithText("Read a little every day").assertIsDisplayed()
+        compose.onNodeWithText("Choose your language").assertIsDisplayed()
     }
 
     @Test

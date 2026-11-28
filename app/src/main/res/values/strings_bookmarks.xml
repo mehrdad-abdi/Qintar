@@ -122,6 +122,7 @@
     <string name="bm_order_quran">Quran order</string>
     <string name="bm_order_custom">My order</string>
     <string name="bm_order_recent">Newest first</string>
+    <string name="bm_show_text">Show text</string>
     <string name="bm_arrange">Arrange…</string>
     <string name="arrange_title">Arrange bookmarks</string>
     <string name="arrange_hint">Drag ≡ to move. Tap a group to arrange its bookmarks.</string>

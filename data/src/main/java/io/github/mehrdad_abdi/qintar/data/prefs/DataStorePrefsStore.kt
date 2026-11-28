@@ -96,6 +96,7 @@ class DataStorePrefsStore(private val dataStore: DataStore<Preferences>) : Prefs
         private val STREAK_REMINDER_ENABLED = booleanPreferencesKey("streak_reminder_enabled")
         private val STREAK_REMINDER_MINUTES = intPreferencesKey("streak_reminder_minutes")
         private val BOOKMARK_SORT = stringPreferencesKey("bookmark_sort")
+        private val BOOKMARK_GLIMPSES = booleanPreferencesKey("bookmark_glimpses")
         private val LAST_BROWSE_AYAH_ID = intPreferencesKey("last_browse_ayah_id")
         private val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
         private val LEGACY_MIGRATION_STATE = stringPreferencesKey("legacy_migration_state")
@@ -141,6 +142,7 @@ class DataStorePrefsStore(private val dataStore: DataStore<Preferences>) : Prefs
                 streakReminderEnabled = p.read(STREAK_REMINDER_ENABLED) ?: d.streakReminderEnabled,
                 streakReminderTime = p.time(STREAK_REMINDER_MINUTES) ?: d.streakReminderTime,
                 bookmarkSort = p.enum<BookmarkSort>(BOOKMARK_SORT) ?: d.bookmarkSort,
+                bookmarkGlimpses = p.read(BOOKMARK_GLIMPSES) ?: d.bookmarkGlimpses,
                 lastBrowseAyahId = p.read(LAST_BROWSE_AYAH_ID)?.let(AyahId::orNull),
                 onboardingDone = p.read(ONBOARDING_DONE) ?: d.onboardingDone,
                 legacyMigrationState = p.enum<LegacyMigrationState>(LEGACY_MIGRATION_STATE) ?: d.legacyMigrationState,
@@ -178,6 +180,7 @@ class DataStorePrefsStore(private val dataStore: DataStore<Preferences>) : Prefs
             p.put(STREAK_REMINDER_ENABLED, u.streakReminderEnabled)
             p.put(STREAK_REMINDER_MINUTES, u.streakReminderTime.minutes())
             p.put(BOOKMARK_SORT, u.bookmarkSort.name)
+            p.put(BOOKMARK_GLIMPSES, u.bookmarkGlimpses)
             p.put(LAST_BROWSE_AYAH_ID, u.lastBrowseAyahId?.value)
             p.put(ONBOARDING_DONE, u.onboardingDone)
             p.put(LEGACY_MIGRATION_STATE, u.legacyMigrationState.name)

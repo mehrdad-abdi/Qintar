@@ -34,6 +34,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -84,9 +86,9 @@ sealed interface BookmarksRow {
 
 /**
  * The Quran text a bookmark's card shows (owner, 2026-11-26): [head] is the start of the passage and
- * [tail] its last ayah; [tail] is null when [head] is the whole passage. Each is formatted as the
+ * [tail] its last ayahs; [tail] is null when [head] is the whole passage. Each is formatted as the
  * reader formats it, flowing (no breaks at pause marks). The card shows all of a passage that fits in
- * three lines, otherwise a line of the start, "…", and a line of the end.
+ * three lines, otherwise about a line of the start, "…", and most of a line of the end.
  */
 data class Glimpse(val head: String, val tail: String?)
 
@@ -117,6 +119,8 @@ data class BookmarksUiState(
     val rows: List<BookmarksRow> = emptyList(),
     /** The text of each passage's card, by passage, loaded for the cards on screen. */
     val glimpses: Map<AyahRange, Glimpse> = emptyMap(),
+    /** The cards show their glimpse: "Show text" in the order menu (owner, 2026-11-28). */
+    val showGlimpses: Boolean = false,
     val notice: UndoNotice? = null,
     val dialog: BookmarksDialog? = null,
 ) {
@@ -168,6 +172,11 @@ class BookmarksViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
+            prefs.prefs.map { it.bookmarkGlimpses }.distinctUntilChanged().collect { show ->
+                _state.update { it.copy(showGlimpses = show) }
+            }
+        }
+        viewModelScope.launch {
             val index = withContext(io) { index.get() }
             quran = index
             availability.observe().collect { board ->
@@ -183,6 +192,11 @@ class BookmarksViewModel @Inject constructor(
     /** The list's order: Quran order, newest first, or as arranged (owner, 2026-11-25). */
     fun onSort(sort: io.github.mehrdad_abdi.qintar.domain.model.BookmarkSort) {
         viewModelScope.launch { prefs.update { it.copy(bookmarkSort = sort) } }
+    }
+
+    /** "Show text": the cards show a glimpse of their passage, or only their title. */
+    fun onShowGlimpses(show: Boolean) {
+        viewModelScope.launch { prefs.update { it.copy(bookmarkGlimpses = show) } }
     }
 
     fun onFilter(filter: BookmarksFilter) {
@@ -244,8 +258,8 @@ class BookmarksViewModel @Inject constructor(
 
     /**
      * A card came on screen: load its glimpse, once per passage. A passage of up to
-     * [GLIMPSE_WHOLE_AYAHS] ayahs is read whole; of a longer one only the first [GLIMPSE_AYAHS] ayahs
-     * and the last, whatever its length.
+     * [GLIMPSE_WHOLE_AYAHS] ayahs is read whole; of a longer one only the first and the last
+     * [GLIMPSE_AYAHS] ayahs, whatever its length.
      */
     fun onGlimpseNeeded(bookmarkId: Long) {
         val range = itemOf(bookmarkId)?.state?.bookmark?.range ?: return
@@ -261,7 +275,12 @@ class BookmarksViewModel @Inject constructor(
                         list.joinToString(" ") { AyahTextFormatter.format(it.text, index.ref(it.id).ayah, breakAtPauseMarks = false) }
                     Glimpse(
                         head = flowing(text.ayahs(head)),
-                        tail = if (head.end == range.end) null else flowing(text.ayahs(AyahRange.single(range.end))),
+                        tail = if (head.end == range.end) {
+                            null
+                        } else {
+                            val from = maxOf(head.end.value + 1, range.end.value - GLIMPSE_AYAHS + 1)
+                            flowing(text.ayahs(AyahRange(AyahId(from), range.end)))
+                        },
                     )
                 }
             }.getOrNull()
@@ -359,8 +378,11 @@ class BookmarksViewModel @Inject constructor(
         /** A passage of at most this many ayahs is read whole for its card (al-Ikhlas, an-Nas…). */
         const val GLIMPSE_WHOLE_AYAHS = 8
 
-        /** Of a longer passage, how many ayahs from its start are read; with the last, this + 1. */
-        const val GLIMPSE_AYAHS = 3
+        /**
+         * Of a longer passage, how many ayahs from its start and from its end are read: enough for
+         * two lines of each, however short its ayahs.
+         */
+        const val GLIMPSE_AYAHS = 4
     }
 }
 

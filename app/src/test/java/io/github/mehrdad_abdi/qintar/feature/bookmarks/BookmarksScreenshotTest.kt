@@ -97,6 +97,14 @@ class BookmarksScreenshotTest(private val language: String, private val dark: Bo
     }
 
     @Test
+    fun bookmarksListWithText() {
+        seed()
+        runBlocking { app.prefs.update { it.copy(bookmarkGlimpses = true) } }
+        val vm = app.bookmarksViewModel(Dispatchers.Unconfined)
+        shot("feature_bookmarks_list_text") { BookmarksScreen(onNavigate = {}, viewModel = vm) }
+    }
+
+    @Test
     fun bookmarksListFolded() {
         seed()
         val text = FakeQuranTextSource(app.index, mapOf(app.ayah(8, 1) to SampleAyahs.ANFAL_1, app.ayah(8, 2) to SampleAyahs.ANFAL_2))

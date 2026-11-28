@@ -107,6 +107,7 @@
     <string name="bm_order_quran">ترتيب المصحف</string>
     <string name="bm_order_custom">ترتيبي</string>
     <string name="bm_order_recent">الأحدث أولًا</string>
+    <string name="bm_show_text">إظهار النص</string>
     <string name="bm_arrange">ترتيب يدوي…</string>
     <string name="arrange_title">ترتيب العلامات</string>
     <string name="arrange_hint">اسحب ≡ للنقل. انقر مجموعة لترتيب علاماتها.</string>

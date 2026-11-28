@@ -76,6 +76,7 @@ class DataStorePrefsStoreTest {
         streakReminderEnabled = true,
         streakReminderTime = LocalTime.of(23, 59),
         bookmarkSort = BookmarkSort.CUSTOM,
+        bookmarkGlimpses = true,
         lastBrowseAyahId = AyahId(6236),
         onboardingDone = true,
         legacyMigrationState = LegacyMigrationState.MIGRATED,

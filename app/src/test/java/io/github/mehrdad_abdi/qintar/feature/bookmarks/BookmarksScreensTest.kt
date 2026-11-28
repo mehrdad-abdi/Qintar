@@ -166,8 +166,27 @@ class BookmarksScreensTest {
     }
 
     @Test
-    fun `a bookmark's card shows its text, a long one by its start and end`() {
+    fun `the cards show no text until Show text is ticked in the order menu, and it is remembered`() {
+        runBlocking { app.library.create(BookmarkDrafts.ayah(app.ayah(112, 1))) }
+        openTab()
+        compose.waitForIdle()
+        assertEquals("off by default (owner, 2026-11-28)", 0, compose.onAllNodesWithTag(GLIMPSE_TAG, useUnmergedTree = true).fetchSemanticsNodes().size)
+
+        compose.onNodeWithTag(BOOKMARKS_ORDER_TAG).performClick()
+        compose.onNodeWithText("Show text").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag(GLIMPSE_TAG, useUnmergedTree = true).fetchSemanticsNodes().size == 1 }
+        assertTrue(app.prefs.current.bookmarkGlimpses)
+
+        compose.onNodeWithTag(BOOKMARKS_ORDER_TAG).performClick()
+        compose.onNodeWithText("Show text").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag(GLIMPSE_TAG, useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
+        assertEquals(false, app.prefs.current.bookmarkGlimpses)
+    }
+
+    @Test
+    fun `a bookmark's card shows its text, a long one by about a line of its start and most of a line of its end`() {
         val (short, long) = runBlocking {
+            app.prefs.update { it.copy(bookmarkGlimpses = true) }
             app.library.create(BookmarkDrafts.ayah(app.ayah(112, 1))) to app.library.create(BookmarkDrafts.surah(2, app.index))
         }
         openTab()
@@ -180,9 +199,11 @@ class BookmarksScreensTest {
         // Quran order: al-Baqara, then al-Ikhlas.
         val (baqara, ikhlas) = texts
         assertEquals("a short passage is shown whole, in one piece", 1, ikhlas.size)
-        assertEquals("start …, then end", 2, baqara.size)
-        assertTrue(baqara[0], baqara[0].endsWith("…"))
-        assertTrue("short ${short.id}, long ${long.id}", baqara[1].isNotBlank())
+        assertEquals("one flowing paragraph", 1, baqara.size)
+        val (start, end) = baqara.single().split(" … ")
+        assertTrue(start, start.split(' ').size > 1)
+        assertTrue("the end is more than a stray word (owner, 2026-11-28): $end", end.split(' ').size > 1)
+        assertTrue("short ${short.id}, long ${long.id}", end.isNotBlank())
     }
 
     @Test

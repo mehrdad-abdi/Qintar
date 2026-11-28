@@ -215,6 +215,7 @@ class BackupCodec @Inject constructor() {
         put("streakReminderEnabled", p.streakReminderEnabled)
         put("streakReminderTime", p.streakReminderTime.format(TIME))
         put("bookmarkSort", p.bookmarkSort.name)
+        put("bookmarkGlimpses", p.bookmarkGlimpses)
     }
 
     // ---------------------------------------------------------------- decode
@@ -395,6 +396,7 @@ class BackupCodec @Inject constructor() {
             streakReminderEnabled = bool("streakReminderEnabled", d.streakReminderEnabled),
             streakReminderTime = time("streakReminderTime", d.streakReminderTime),
             bookmarkSort = json.enumOrNull<BookmarkSort>("bookmarkSort") ?: d.bookmarkSort,
+            bookmarkGlimpses = bool("bookmarkGlimpses", d.bookmarkGlimpses),
         )
     }
 

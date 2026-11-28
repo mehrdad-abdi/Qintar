@@ -78,7 +78,7 @@ import io.github.mehrdad_abdi.qintar.domain.service.AyahTextFormatter
 import io.github.mehrdad_abdi.qintar.ui.common.ayahName
 import io.github.mehrdad_abdi.qintar.ui.common.bookmarkTitleText
 import io.github.mehrdad_abdi.qintar.ui.common.number
-import io.github.mehrdad_abdi.qintar.ui.common.rankCaption
+import io.github.mehrdad_abdi.qintar.ui.common.nextRankCaption
 import io.github.mehrdad_abdi.qintar.ui.common.rankReachedText
 import io.github.mehrdad_abdi.qintar.ui.common.surahFacts
 import io.github.mehrdad_abdi.qintar.ui.common.surahName
@@ -271,7 +271,7 @@ fun ReaderScreen(
             TodayPill(
                 rank = (reached ?: state.today.rank).number,
                 count = state.today.count,
-                caption = rankCaption(state.today),
+                caption = nextRankCaption(state.today),
                 progress = state.today.ringFraction,
                 rankReached = reached != null,
                 reachedText = reached?.let { rankReachedText(it) },
@@ -398,7 +398,7 @@ private fun ReaderList(
                 )
                 is ReaderRow.SurahHeader -> SurahHeader(surahName(row.surah), subtitle = surahFacts(row.surah))
                 is ReaderRow.Basmala -> BasmalaRow(fontSizeSp = state.fontSp, highlighted = state.isAudioAt(row))
-                is ReaderRow.PartStart -> PartMarker(partLabel(row.quarter), juz = (row.quarter - 1) % 8 == 0)
+                is ReaderRow.PartStart -> PartMarker(partLabel(row.quarter))
                 is ReaderRow.PageDivider -> PageDivider(
                     // A hizb or quarter beginning with this page is named here; a juz gets the pill below.
                     text = if (row.part != null && (row.part - 1) % 8 != 0) {
@@ -415,11 +415,13 @@ private fun ReaderList(
                     },
                     onAction = { viewModel.onMarkPage(row.page - 1, row.segment) },
                 )
-                is ReaderRow.SegmentEnd -> EndAction(
-                    label = stringResource(R.string.reader_mark_bookmark),
-                    done = !state.segmentHasUnread(row.segment),
-                    onClick = { viewModel.onMarkSegment(row.segment) },
-                )
+                is ReaderRow.SegmentEnd -> if (state.endActionOffered(row.segment)) {
+                    EndAction(
+                        label = stringResource(R.string.reader_mark_bookmark),
+                        done = !state.endHasUnread(row.segment),
+                        onClick = { viewModel.onMarkSegment(row.segment) },
+                    )
+                }
                 is ReaderRow.SurahEnd -> EndAction(
                     label = stringResource(R.string.reader_mark_surah, surahName(model.surahInfo(row.surah))),
                     done = !state.surahHasUnread(rowIndex),
@@ -539,6 +541,25 @@ private fun ReaderDialogs(state: ReaderUiState, viewModel: ReaderViewModel) {
                     Row {
                         TextButton(onClick = viewModel::onDialogDismissed) { Text(stringResource(R.string.action_cancel)) }
                         TextButton(onClick = viewModel::onSkipOnlyThis) { Text(stringResource(R.string.khatm_skip_only_this)) }
+                    }
+                },
+            )
+        }
+        is ReaderDialog.KhatmPageSkip -> {
+            val from = model.find(dialog.gap.start)?.let { model.rows[it] as? ReaderRow.Ayah } ?: return
+            val n = formatNumber(dialog.gap.size)
+            AlertDialog(
+                onDismissRequest = viewModel::onDialogDismissed,
+                text = { Text(stringResource(R.string.khatm_skip_message, n, ayahName(model.surahOf(from), from.number))) },
+                confirmButton = {
+                    Button(onClick = viewModel::onSkipMarkAll) { Text(stringResource(R.string.khatm_skip_mark_n, n)) }
+                },
+                dismissButton = {
+                    Row {
+                        TextButton(onClick = viewModel::onDialogDismissed) { Text(stringResource(R.string.action_cancel)) }
+                        TextButton(onClick = viewModel::onSkipOnlyThis) {
+                            Text(stringResource(R.string.khatm_page_skip_only_this, formatNumber(dialog.page)))
+                        }
                     }
                 },
             )

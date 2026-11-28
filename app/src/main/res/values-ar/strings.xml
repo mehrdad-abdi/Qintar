@@ -96,9 +96,11 @@
     <string name="khatm_skip_message">هل قرأتَ الآيات الـ%1$s من %2$s إلى هنا؟</string>
     <string name="khatm_skip_mark_n">قرأتُ %1$s آية</string>
     <string name="khatm_skip_only_this">هذه الآية فقط</string>
+    <string name="khatm_page_skip_only_this">الصفحة %1$s فقط</string>
     <string name="reader_not_found_title">لا شيء للقراءة هنا</string>
     <string name="reader_not_found_message">هذه الختمة أو العلامة أو المجموعة لم تعد موجودة.</string>
     <string name="rank_distance_goal">%1$s إلى %2$s، هدفك</string>
+    <string name="rank_distance_next_goal">%1$s إلى %2$s (هدفك)</string>
     <string name="rank_distance_first">%1$s آية إلى المنزلة الأولى</string>
     <string name="ring_of_next">من %1$s</string>
     <string name="today_streak_none">لا سلسلة بعد</string>

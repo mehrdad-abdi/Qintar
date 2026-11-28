@@ -107,6 +107,7 @@
     <string name="bm_order_quran">ترتیب قرآن</string>
     <string name="bm_order_custom">ترتیب من</string>
     <string name="bm_order_recent">جدیدترین اول</string>
+    <string name="bm_show_text">نمایش متن</string>
     <string name="bm_arrange">مرتب‌کردن…</string>
     <string name="arrange_title">مرتب‌کردن نشانه‌ها</string>
     <string name="arrange_hint">با کشیدن ≡ جابه‌جا کنید. برای مرتب‌کردن نشانه‌های یک گروه روی آن بزنید.</string>

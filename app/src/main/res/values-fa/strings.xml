@@ -96,9 +96,11 @@
     <string name="khatm_skip_message">همهٔ %1$s آیه از %2$s تا این‌جا را خوانده‌اید؟</string>
     <string name="khatm_skip_mark_n">%1$s آیه را خواندم</string>
     <string name="khatm_skip_only_this">فقط همین آیه</string>
+    <string name="khatm_page_skip_only_this">فقط صفحهٔ %1$s</string>
     <string name="reader_not_found_title">چیزی برای خواندن اینجا نیست</string>
     <string name="reader_not_found_message">این ختم، نشانک یا گروه دیگر وجود ندارد.</string>
     <string name="rank_distance_goal">%1$s تا %2$s، هدف شما</string>
+    <string name="rank_distance_next_goal">%1$s تا %2$s (هدف شما)</string>
     <string name="rank_distance_first">%1$s آیه تا نخستین مرتبه</string>
     <string name="ring_of_next">از %1$s</string>
     <string name="today_streak_none">هنوز پیوستگی‌ای نیست</string>

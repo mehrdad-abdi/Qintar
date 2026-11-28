@@ -80,6 +80,23 @@ class ReaderGapsScreenTest {
     }
 
     @Test
+    fun `a group shows one I read it, after its last bookmark, and it reads the whole group`() {
+        val group = runBlocking {
+            val g = app.library.createGroup("Morning")
+            app.library.create(BookmarkDrafts.surah(113, app.index).copy(label = "Falaq", groupId = g.id))
+            app.library.create(BookmarkDrafts.surah(114, app.index).copy(label = "Nas", groupId = g.id))
+            g
+        }
+        open(ReaderRoute.group(group.id))
+
+        compose.onNodeWithTag(READER_LIST_TAG).performScrollToNode(androidx.compose.ui.test.hasText("I read it"))
+        compose.waitForIdle()
+        compose.onAllNodesWithText("I read it").assertCountEquals(1)
+        compose.onNodeWithText("I read it").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        assertEquals("al-Falaq and an-Nas", 5 + 6, app.log.events.size)
+    }
+
+    @Test
     fun `a bookmark opens under a header with its title only, and is marked read by I read it at its end`() {
         // Owner, 2026-11-27: the header's "Log a full reading" repeated the "I read it" at the end.
         val bookmark = runBlocking {

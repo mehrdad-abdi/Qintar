@@ -347,10 +347,11 @@ fun PageDivider(
             Text(
                 text = juzLabel,
                 style = QintarType.Label,
-                color = colors.onPrimaryContainer,
+                // The colour of the other part markers, not of the buttons (owner, 2026-11-28).
+                color = colors.onSurfaceVariant,
                 modifier = Modifier
                     .clip(QintarShapes.Pill)
-                    .background(colors.primaryContainer)
+                    .background(colors.surfaceContainerHigh)
                     .padding(horizontal = Spacing.lg, vertical = Spacing.xs)
                     .semantics { heading() },
             )
@@ -360,19 +361,20 @@ fun PageDivider(
 
 /**
  * Where a juz, hizb or quarter of a hizb begins in the middle of a page: a small centred pill before
- * its first ayah. A juz start is prominent, like the divider's juz label.
+ * its first ayah. A juz start looks like the others.
  */
 @Composable
-fun PartMarker(text: String, modifier: Modifier = Modifier, juz: Boolean = false) {
+fun PartMarker(text: String, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     Box(modifier.fillMaxWidth().padding(vertical = Spacing.sm), contentAlignment = Alignment.Center) {
         Text(
             text = text,
             style = QintarType.Label,
-            color = if (juz) colors.onPrimaryContainer else colors.onSurfaceVariant,
+            // A juz in the colour of the hizb and quarter markers, not of the buttons (owner, 2026-11-28).
+            color = colors.onSurfaceVariant,
             modifier = Modifier
                 .clip(QintarShapes.Pill)
-                .background(if (juz) colors.primaryContainer else colors.surfaceContainerHigh)
+                .background(colors.surfaceContainerHigh)
                 .padding(horizontal = Spacing.lg, vertical = Spacing.xs)
                 .semantics { heading() },
         )

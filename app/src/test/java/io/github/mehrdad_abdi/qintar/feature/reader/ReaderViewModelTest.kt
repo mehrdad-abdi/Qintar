@@ -406,15 +406,18 @@ class ReaderViewModelTest {
     }
 
     @Test
-    fun `the pill counts down to the goal rank when one is set`() = runTest {
+    fun `the pill counts down to the next rank, as its bar does, and says when that rank is the goal`() = runTest {
         app.prefs.update { it.copy(goalRank = Rank.QANIT) }
         val reader = browse()
 
         reader.onCheck(reader.row(app.ayah(2, 1)))
-
         val today = reader.state.value.today
-        assertTrue(today.captionTargetIsGoal)
-        assertEquals(99, today.toCaptionTarget)
+        assertEquals(Rank.NOT_HEEDLESS, today.next)
+        assertEquals("not the 99 to the goal (owner, 2026-11-28)", 9, today.toNext)
+        assertFalse(today.nextIsGoal)
+
+        app.prefs.update { it.copy(goalRank = Rank.NOT_HEEDLESS) }
+        assertTrue(reader.state.value.today.nextIsGoal)
     }
 
     // ---- Stars -----------------------------------------------------------------------------------

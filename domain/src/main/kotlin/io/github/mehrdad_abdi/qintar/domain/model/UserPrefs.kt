@@ -76,6 +76,8 @@ data class UserPrefs(
     val streakReminderEnabled: Boolean = false,
     val streakReminderTime: LocalTime = LocalTime.of(21, 0),
     val bookmarkSort: BookmarkSort = BookmarkSort.MUSHAF,
+    /** The Bookmarks list shows a glimpse of each passage's text; off unless chosen (owner, 2026-11-28). */
+    val bookmarkGlimpses: Boolean = false,
     val lastBrowseAyahId: AyahId? = null,
     val onboardingDone: Boolean = false,
     val legacyMigrationState: LegacyMigrationState = LegacyMigrationState.PENDING,

@@ -107,15 +107,15 @@ class BookmarksViewModelTest {
     }
 
     @Test
-    fun `a long passage's glimpse is its start and its last ayah, and nothing between is read`() = runTest {
+    fun `a long passage's glimpse is its start and its last ayahs, and nothing between is read`() = runTest {
         val baqara = app.library.create(BookmarkDrafts.surah(2, app.index))
         val text = CountingText(app.text)
         val vm = app.bookmarksViewModel(main.dispatcher, text)
         vm.onGlimpseNeeded(baqara.id)
         val glimpse = vm.state.value.glimpses.getValue(baqara.range)
-        val last = app.text.ayahs(AyahRange.single(baqara.range.end)).single().text
-        assertTrue("ends with 2:286", glimpse.tail!!.startsWith(last.take(10)))
-        assertEquals(BookmarksViewModel.GLIMPSE_AYAHS + 1, text.ayahsRead)
+        val fromEnd = app.text.ayahs(AyahRange.of(baqara.range.end.value - BookmarksViewModel.GLIMPSE_AYAHS + 1, baqara.range.end.value))
+        assertTrue("the last ayahs, through 2:286", glimpse.tail!!.startsWith(fromEnd.first().text.take(10)))
+        assertEquals(2 * BookmarksViewModel.GLIMPSE_AYAHS, text.ayahsRead)
     }
 
     @Test
@@ -126,7 +126,7 @@ class BookmarksViewModelTest {
         val vm = app.bookmarksViewModel(main.dispatcher, text)
         ids.forEach(vm::onGlimpseNeeded)
         assertEquals(1000, vm.state.value.entries().size)
-        assertEquals("the start and the end of one passage", BookmarksViewModel.GLIMPSE_AYAHS + 1, text.ayahsRead)
+        assertEquals("the start and the end of one passage", 2 * BookmarksViewModel.GLIMPSE_AYAHS, text.ayahsRead)
         assertEquals(1, vm.state.value.glimpses.size)
     }
 

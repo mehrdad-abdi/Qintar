@@ -86,10 +86,14 @@ sealed interface ReaderTitle {
 }
 
 sealed interface ReaderDialog {
-    val row: ReaderRow.Ayah
-
     /** A khatm tick that would leave [gap] minus the tapped ayah unread behind it (§4.2.1). */
-    data class KhatmSkip(override val row: ReaderRow.Ayah, val gap: AyahRange) : ReaderDialog
+    data class KhatmSkip(val row: ReaderRow.Ayah, val gap: AyahRange) : ReaderDialog
+
+    /**
+     * A khatm's "I finished page n" with unread ayahs before the page: [gap] runs from the first of
+     * them to the end of the page (owner, 2026-11-28).
+     */
+    data class KhatmPageSkip(val page: Int, val segment: Int, val gap: AyahRange) : ReaderDialog
 
     /** The star belongs to a bookmark that carries more than a star (§4.7). */
 }
@@ -122,6 +126,8 @@ data class ReaderUiState(
     val title: ReaderTitle = ReaderTitle.CurrentSurah,
     /** Group entry: the title of each segment's bookmark. Empty otherwise. */
     val segmentTitles: List<BookmarkTitle> = emptyList(),
+    /** Group and Read all: the group of each segment's bookmark, null for one without a group. */
+    val segmentGroups: List<Long?> = emptyList(),
     val model: ReaderRowModel? = null,
     /** Where the list opens. */
     val initialRowIndex: Int = 0,
@@ -192,7 +198,27 @@ data class ReaderUiState(
         return pageAboveHasUnread(row)
     }
 
-    /** Whether the bookmark of [segment] has an ayah not read today: its Mark read is offered. */
+    /**
+     * The segments read as one with [segment]: the bookmarks of its group that stand next to it (a
+     * group is read in order; owner, 2026-11-28), or the segment alone when its bookmark has no group.
+     * The same in a group's reader and in Read all.
+     */
+    fun groupRun(segment: Int): IntRange {
+        val group = segmentGroups.getOrNull(segment) ?: return segment..segment
+        var first = segment
+        while (first > 0 && segmentGroups[first - 1] == group) first--
+        var last = segment
+        while (last < segmentGroups.lastIndex && segmentGroups[last + 1] == group) last++
+        return first..last
+    }
+
+    /** Whether the end of [segment] has an "I read it": only the last bookmark of a group has one, for the whole group. */
+    fun endActionOffered(segment: Int): Boolean = groupRun(segment).last == segment
+
+    /** Whether what the "I read it" at the end of [segment] marks has an ayah not read today. */
+    fun endHasUnread(segment: Int): Boolean = groupRun(segment).any(::segmentHasUnread)
+
+    /** Whether the bookmark of [segment] has an ayah not read today. */
     fun segmentHasUnread(segment: Int): Boolean =
         model?.rows?.any { it is ReaderRow.Ayah && it.segment == segment && checkState(it) == AyahCheckState.Unread } == true
 
@@ -330,6 +356,7 @@ class ReaderViewModel @AssistedInject constructor(
                     phase = ReaderPhase.READY,
                     title = opened.title,
                     segmentTitles = opened.segmentTitles,
+                    segmentGroups = opened.segmentGroups,
                     model = opened.model,
                     initialRowIndex = audioRow?.let(opened.model::blockStart) ?: opened.startRow,
                     assumedCoveredUpTo = opened.assumedCoveredUpTo,
@@ -355,6 +382,7 @@ class ReaderViewModel @AssistedInject constructor(
         val startRow: Int,
         val scopeStarts: List<AyahId>,
         val segmentTitles: List<BookmarkTitle> = emptyList(),
+        val segmentGroups: List<Long?> = emptyList(),
         val assumedCoveredUpTo: Int = 0,
         val index: QuranIndex,
         val scopeSurahs: List<SurahInfo> = emptyList(),
@@ -369,7 +397,7 @@ class ReaderViewModel @AssistedInject constructor(
         val juz = ranges.flatMap { index.juzOf(it.start)..index.juzOf(it.end) }.distinct()
         return Opened(
             opened.model, opened.title, opened.start, opened.startRow, opened.scopeStarts, opened.segmentTitles,
-            opened.assumedCoveredUpTo, index, surahs, juz,
+            opened.segmentGroups, opened.assumedCoveredUpTo, index, surahs, juz,
         )
     }
 
@@ -433,6 +461,7 @@ class ReaderViewModel @AssistedInject constructor(
                     },
                     scopeStarts = group.segments.map { it.range.start },
                     segmentTitles = group.bookmarks.map { BookmarkTitles.of(it.bookmark, index) },
+                    segmentGroups = group.bookmarks.map { group.group.id },
                     index = index,
                 )
             }
@@ -450,6 +479,7 @@ class ReaderViewModel @AssistedInject constructor(
                     startRow = model.rows.indexOfFirst { it.segment == segment },
                     scopeStarts = listed.map { it.bookmark.range.start },
                     segmentTitles = listed.map { BookmarkTitles.of(it.bookmark, index) },
+                    segmentGroups = listed.map { it.bookmark.groupId },
                     index = index,
                 )
             }
@@ -601,22 +631,54 @@ class ReaderViewModel @AssistedInject constructor(
         tracker.mark(row.id, context, ReadMethod.TAP)
     }
 
-    /** "Mark n ayahs": fills the whole unread run that ends at the tapped ayah. */
+    /** "Mark n ayahs": fills the whole unread run that ends at the tapped ayah, or at the page's end. */
     fun onSkipMarkAll() = act {
-        val dialog = takeDialog<ReaderDialog.KhatmSkip>() ?: return@act
-        offerUndo(tracker.markRange(dialog.gap, dialog.row.context, ReadMethod.BULK, RangeMode.FILL))
+        when (val dialog = takeDialog<ReaderDialog>() ?: return@act) {
+            is ReaderDialog.KhatmSkip -> offerUndo(tracker.markRange(dialog.gap, dialog.row.context, ReadMethod.BULK, RangeMode.FILL))
+            is ReaderDialog.KhatmPageSkip -> markPage(dialog.gap, dialog.segment)
+        }
     }
 
-    /** "Only this ayah": the khatm is resumed from a jumped-to position. */
+    /** "Only this ayah" / "Only page n": the khatm is resumed from a jumped-to position. */
     fun onSkipOnlyThis() = act {
-        val dialog = takeDialog<ReaderDialog.KhatmSkip>() ?: return@act
-        tracker.mark(dialog.row.id, dialog.row.context, ReadMethod.TAP)
+        when (val dialog = takeDialog<ReaderDialog>() ?: return@act) {
+            is ReaderDialog.KhatmSkip -> tracker.mark(dialog.row.id, dialog.row.context, ReadMethod.TAP)
+            is ReaderDialog.KhatmPageSkip -> bulk.get().page(dialog.page)?.let { markPage(it, dialog.segment) }
+        }
     }
 
     fun onMarkUpToHere(row: ReaderRow.Ayah) = act {
+        if (_state.value.segmentGroups.getOrNull(row.segment) != null) {
+            markGroupUpTo(row)
+            return@act
+        }
         val scopeStart = scopeStarts.getOrNull(row.segment) ?: row.id
         val range = bulk.get().upToHere(row.id, row.context, scopeStart)
         offerUndo(tracker.markRange(range, row.context, ReadMethod.BULK, RangeMode.FILL))
+    }
+
+    /**
+     * A group is read in order (owner, 2026-11-28): "I read up to here" runs back from [tapped] across
+     * the group's earlier bookmarks (in its own reader or in Read all) to just after the nearest ayah read today, each ayah counted under
+     * its own bookmark, as one action with one Undo.
+     */
+    private suspend fun markGroupUpTo(tapped: ReaderRow.Ayah) {
+        val state = _state.value
+        val rows = model?.rows ?: return
+        val end = rows.indexOfFirst { it is ReaderRow.Ayah && it.segment == tapped.segment && it.id == tapped.id }
+        if (end < 0) return
+        val group = state.groupRun(tapped.segment)
+        val run = ArrayList<ReaderRow.Ayah>()
+        for (i in end downTo 0) {
+            val row = rows[i] as? ReaderRow.Ayah ?: continue
+            if (row.segment !in group) break
+            if (i != end && state.checkState(row) != AyahCheckState.Unread) break
+            run += row
+        }
+        val segments = run.asReversed().groupBy { it.segment }.map { (_, ayahs) ->
+            Segment(ayahs.first().context, AyahRange(ayahs.first().id, ayahs.last().id))
+        }
+        offerUndo(tracker.markSegments(segments, ReadMethod.BULK, RangeMode.FILL))
     }
 
     fun onUndoBulk() = act {
@@ -638,10 +700,24 @@ class ReaderViewModel @AssistedInject constructor(
 
     /** "Mark page": the unread ayahs of [page] that lie in the scope of segment [segment]; offers Undo. */
     fun onMarkPage(page: Int, segment: Int) = act {
-        val model = model ?: return@act
-        val target = model.segments.getOrNull(segment) ?: return@act
+        val target = model?.segments?.getOrNull(segment) ?: return@act
         val range = bulk.get().page(page, target.range) ?: return@act
-        offerUndo(tracker.markRange(range, target.context, ReadMethod.BULK, RangeMode.FILL))
+        val context = target.context
+        // In a khatm, a page marked past unread ayahs asks first, as a tick does (owner, 2026-11-28).
+        if (context is ReadContext.Khatm) {
+            val gap = tracker.khatmGap(context.id, range.start)
+            if (gap != null && gap.start < range.start) {
+                _state.update { it.copy(dialog = ReaderDialog.KhatmPageSkip(page, segment, AyahRange(gap.start, range.end))) }
+                return@act
+            }
+        }
+        markPage(range, segment)
+    }
+
+    private suspend fun markPage(range: AyahRange, segment: Int) {
+        val target = model?.segments?.getOrNull(segment) ?: return
+        val inScope = range.intersect(target.range) ?: return
+        offerUndo(tracker.markRange(inScope, target.context, ReadMethod.BULK, RangeMode.FILL))
     }
 
     /** "Mark surah read": one reading for each unread ayah of [surah] inside the segment's scope. */
@@ -654,9 +730,19 @@ class ReaderViewModel @AssistedInject constructor(
         offerUndo(tracker.markRange(AyahRange(AyahId(from), AyahId(to)), target.context, ReadMethod.BULK, RangeMode.FILL))
     }
 
-    /** "Mark read" at the end of a bookmark: one reading for each of its ayahs not read today. */
+    /**
+     * "I read it" at the end of a bookmark: one reading for each of its ayahs not read today. In a
+     * group (its own reader or Read all), the one at its end marks every bookmark of the group, each
+     * under its own, with one Undo.
+     */
     fun onMarkSegment(segment: Int) = act {
-        val target = model?.segments?.getOrNull(segment) ?: return@act
+        val segments = model?.segments ?: return@act
+        val group = _state.value.groupRun(segment)
+        if (group.first != group.last) {
+            offerUndo(tracker.markSegments(group.map(segments::get), ReadMethod.BULK, RangeMode.FILL))
+            return@act
+        }
+        val target = segments.getOrNull(segment) ?: return@act
         offerUndo(tracker.markRange(target.range, target.context, ReadMethod.BULK, RangeMode.FILL))
     }
 

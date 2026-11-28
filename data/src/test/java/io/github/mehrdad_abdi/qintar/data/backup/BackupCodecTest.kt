@@ -76,6 +76,7 @@ class BackupCodecTest {
         streakReminderEnabled = true,
         streakReminderTime = LocalTime.of(22, 30),
         bookmarkSort = BookmarkSort.RECENT,
+        bookmarkGlimpses = true,
     )
 
     private val full = BackupData(

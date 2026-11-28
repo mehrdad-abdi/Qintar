@@ -81,6 +81,14 @@ class RankAndStreakTest {
     }
 
     @Test
+    fun `the reader's pill names the next rank and says when it is the goal`() {
+        assertFalse(RankCalculator.progress(47, goal = Rank.QANIT).nextIsGoal)
+        assertTrue(RankCalculator.progress(60, goal = Rank.QANIT).nextIsGoal)
+        assertFalse("goal met", RankCalculator.progress(120, goal = Rank.QANIT).nextIsGoal)
+        assertFalse("no goal", RankCalculator.progress(60).nextIsGoal)
+    }
+
+    @Test
     fun `while a goal rank is unmet the caption counts down to the goal, afterwards to the next rank`() {
         val before = RankCalculator.progress(47, goal = Rank.QANIT)
         assertTrue(before.captionTargetIsGoal)

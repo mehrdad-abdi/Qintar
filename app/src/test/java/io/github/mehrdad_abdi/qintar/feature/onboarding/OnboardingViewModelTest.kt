@@ -53,22 +53,22 @@ class OnboardingViewModelTest {
         val vm = DomainFixture().onboardingViewModel()
         assertEquals(OnboardingMode.FULL, vm.state.value.mode)
         assertEquals(
-            listOf(OnboardingPage.HADITH, OnboardingPage.RANKS, OnboardingPage.LANGUAGE, OnboardingPage.GOAL_AND_REMINDER),
+            listOf(OnboardingPage.HADITH, OnboardingPage.LANGUAGE, OnboardingPage.RANKS, OnboardingPage.GOAL_AND_REMINDER),
             vm.state.value.pages,
         )
         assertEquals(OnboardingPage.HADITH, vm.state.value.page)
         vm.next()
-        assertEquals(OnboardingPage.RANKS, vm.state.value.page)
+        assertEquals("the language is chosen before the ranks are shown", OnboardingPage.LANGUAGE, vm.state.value.page)
         assertFalse(vm.state.value.isLast)
 
         vm.next()
-        assertEquals(OnboardingPage.LANGUAGE, vm.state.value.page)
+        assertEquals(OnboardingPage.RANKS, vm.state.value.page)
         vm.next()
         assertTrue(vm.state.value.isLast)
         vm.next()
         assertEquals("cannot go past the end", OnboardingPage.GOAL_AND_REMINDER, vm.state.value.page)
         vm.back()
-        assertEquals(OnboardingPage.LANGUAGE, vm.state.value.page)
+        assertEquals(OnboardingPage.RANKS, vm.state.value.page)
         vm.back()
         vm.back()
         vm.back()

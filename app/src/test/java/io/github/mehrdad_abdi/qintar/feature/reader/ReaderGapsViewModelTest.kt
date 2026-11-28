@@ -194,6 +194,37 @@ class ReaderGapsViewModelTest {
         assertTrue(marked.all { it.ayahId >= from && it.ayahId <= page.end && it.context == ReadContext.Bookmark(bookmark.id) })
     }
 
+    @Test
+    fun `in a khatm, mark page after an unread gap asks whether to mark from the first unread`() = runTest {
+        val khatm = app.khatms.start("K")
+        val context = ReadContext.Khatm(khatm.id)
+        app.tracker.mark(AyahId(1), context, ReadMethod.TAP)
+        val reader = reader(ReaderRoute.khatm(khatm.id, startAyahId = AyahId(1).value))
+        val page3 = app.index.pageRange(3)
+
+        reader.onMarkPage(3, 0)
+        val dialog = reader.state.value.dialog as ReaderDialog.KhatmPageSkip
+        assertEquals(AyahRange(AyahId(2), page3.end), dialog.gap)
+        assertEquals(3, dialog.page)
+        assertEquals("nothing is written until the user answers", 1, app.log.events.size)
+
+        reader.onSkipOnlyThis()
+        assertNull(reader.state.value.dialog)
+        assertEquals(page3.size + 1, app.log.events.size)
+        assertTrue(app.log.events.drop(1).all { it.ayahId in page3 })
+        reader.onUndoBulk()
+
+        reader.onMarkPage(3, 0)
+        reader.onSkipMarkAll()
+        assertEquals("ayah 2 through the end of page 3", (1..page3.end.value).map { AyahId(it) }, app.log.events.map { it.ayahId }.sorted())
+
+        // Right after a covered ayah there is nothing to ask.
+        val page4 = app.index.pageRange(4)
+        reader.onMarkPage(4, 0)
+        assertNull(reader.state.value.dialog)
+        assertEquals(page4.end.value, app.log.events.size)
+    }
+
     // ---- Mark read at the end of a bookmark, Mark surah (owner, 2026-11-22) ----------------------
 
     @Test
@@ -282,18 +313,83 @@ class ReaderGapsViewModelTest {
     }
 
     @Test
-    fun `in a group each bookmark is marked read on its own, under its own bookmark`() = runTest {
+    fun `a group ends with one I read it, which marks every bookmark under its own, with one Undo`() = runTest {
         val group = app.library.createGroup("Morning")
         val first = app.library.create(BookmarkDrafts.surah(112, app.index).copy(groupId = group.id))
         val second = app.library.create(BookmarkDrafts.surah(113, app.index).copy(groupId = group.id))
         val reader = reader(ReaderRoute.group(group.id))
         assertEquals(2, reader.state.value.headers.size)
+        assertFalse("no I read it after the first bookmark (owner, 2026-11-28)", reader.state.value.endActionOffered(0))
+        assertTrue("one after the last", reader.state.value.endActionOffered(1))
+        assertTrue(reader.state.value.endHasUnread(1))
 
+        app.tracker.mark(app.ayah(112, 2), ReadContext.Bookmark(first.id), ReadMethod.TAP)
         reader.onMarkSegment(1)
-        assertEquals(5, app.log.events.size)
-        assertTrue(app.log.events.all { it.context == ReadContext.Bookmark(second.id) })
+        assertEquals("the read ayah is not counted twice", 4 + 5, app.log.events.size)
+        assertEquals(4, app.log.events.count { it.context == ReadContext.Bookmark(first.id) })
+        assertEquals(5, app.log.events.count { it.context == ReadContext.Bookmark(second.id) })
+        assertFalse(reader.state.value.endHasUnread(1))
 
-        assertTrue("the other bookmark is untouched", app.log.events.none { it.context == ReadContext.Bookmark(first.id) })
+        reader.onUndoBulk()
+        assertEquals("one Undo takes the whole group back", 1, app.log.events.size)
+    }
+
+    @Test
+    fun `in Read all a group's bookmarks share one I read it at the group's end, a loose bookmark has its own`() = runTest {
+        // Owner, 2026-11-28: seen in Read all, where a group's bookmarks still had one each.
+        val group = app.library.createGroup("Morning")
+        val falaq = app.library.create(BookmarkDrafts.surah(113, app.index).copy(groupId = group.id))
+        val nas = app.library.create(BookmarkDrafts.surah(114, app.index).copy(groupId = group.id))
+        val loose = app.library.create(BookmarkDrafts.surah(110, app.index))
+        val all = reader(ReaderRoute.bookmarks())
+        val order = all.state.value.segmentGroups
+        assertEquals("Quran order: an-Nasr, then the group", listOf(null, group.id, group.id), order)
+
+        assertTrue("the loose bookmark keeps its own", all.state.value.endActionOffered(0))
+        assertFalse("none after al-Falaq", all.state.value.endActionOffered(1))
+        assertTrue("one after an-Nas, the group's last", all.state.value.endActionOffered(2))
+
+        all.onMarkUpToHere(all.state.value.rows.first { it is ReaderRow.Ayah && it.id == app.ayah(114, 2) } as ReaderRow.Ayah)
+        assertEquals("up to here stops at the group's start", 5 + 2, app.log.events.size)
+        assertTrue(app.log.events.none { it.context == ReadContext.Bookmark(loose.id) })
+        all.onUndoBulk()
+
+        all.onMarkSegment(2)
+        assertEquals(5, app.log.events.count { it.context == ReadContext.Bookmark(falaq.id) })
+        assertEquals(6, app.log.events.count { it.context == ReadContext.Bookmark(nas.id) })
+        assertTrue(app.log.events.none { it.context == ReadContext.Bookmark(loose.id) })
+    }
+
+    @Test
+    fun `a single bookmark and bookmarks without a group end each with its own I read it`() = runTest {
+        val first = app.library.create(BookmarkDrafts.surah(112, app.index))
+        app.library.create(BookmarkDrafts.surah(113, app.index))
+        val all = reader(ReaderRoute.bookmarks())
+        assertTrue(all.state.value.endActionOffered(0))
+        assertTrue(all.state.value.endActionOffered(1))
+        all.onMarkSegment(0)
+        assertTrue(app.log.events.all { it.context == ReadContext.Bookmark(first.id) })
+        assertTrue(reader(ReaderRoute.bookmark(first.id)).state.value.endActionOffered(0))
+    }
+
+    @Test
+    fun `in a group, I read up to here starts at the first unread ayah of the group, across bookmarks`() = runTest {
+        val group = app.library.createGroup("Morning")
+        val first = app.library.create(BookmarkDrafts.surah(112, app.index).copy(groupId = group.id))
+        val second = app.library.create(BookmarkDrafts.surah(113, app.index).copy(groupId = group.id))
+        val third = app.library.create(BookmarkDrafts.surah(114, app.index).copy(groupId = group.id))
+        app.tracker.mark(app.ayah(112, 2), ReadContext.Bookmark(first.id), ReadMethod.TAP)
+        val reader = reader(ReaderRoute.group(group.id))
+
+        reader.onMarkUpToHere(reader.state.value.rows.first { it is ReaderRow.Ayah && it.id == app.ayah(113, 3) } as ReaderRow.Ayah)
+
+        fun marked(id: Long) = app.log.events.filter { it.context == ReadContext.Bookmark(id) }.map { it.ayahId }.sorted()
+        assertEquals("after the nearest read ayah", listOf(app.ayah(112, 2), app.ayah(112, 3), app.ayah(112, 4)), marked(first.id))
+        assertEquals((1..3).map { app.ayah(113, it) }, marked(second.id))
+        assertTrue("nothing after the tapped ayah", marked(third.id).isEmpty())
+
+        reader.onUndoBulk()
+        assertEquals("one Undo", 1, app.log.events.size)
     }
 
     // ---- Aa panel --------------------------------------------------------------------------------

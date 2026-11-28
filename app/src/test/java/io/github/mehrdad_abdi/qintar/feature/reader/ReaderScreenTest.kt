@@ -60,7 +60,7 @@ class ReaderScreenTest {
 
         compose.onAllNodesWithText("Surah 2").assertCountEquals(2) // the title, and the surah header above ayah 1
         compose.onNodeWithContentDescription("Surah 2, ayah 1, not read today").assertIsDisplayed()
-        compose.onNodeWithContentDescription("0 today, 10 ayahs to the first rank").assertIsDisplayed()
+        compose.onNodeWithContentDescription("0 today, 10 to Not heedless").assertIsDisplayed()
         assertTrue("every ayah offers its recitation", compose.onAllNodesWithContentDescription("Play").fetchSemanticsNodes().isNotEmpty())
 
         compose.onNodeWithContentDescription("Back").performClick()
@@ -77,7 +77,7 @@ class ReaderScreenTest {
         check(0).performClick()
 
         compose.onNode(hasContentDescription("I read this ayah") and hasStateDescription("read 2 times today")).assertIsDisplayed()
-        compose.onNodeWithContentDescription("2 today, 8 ayahs to the first rank").assertIsDisplayed()
+        compose.onNodeWithContentDescription("2 today, 8 to Not heedless").assertIsDisplayed()
         assertEquals(listOf(app.ayah(2, 1), app.ayah(2, 1)), app.log.events.map { it.ayahId })
     }
 
@@ -92,7 +92,7 @@ class ReaderScreenTest {
         compose.onNodeWithText("Today's readings").assertDoesNotExist()
         androidx.test.espresso.Espresso.pressBack()
 
-        compose.onNodeWithContentDescription("0 today, 10 ayahs to the first rank").performClick()
+        compose.onNodeWithContentDescription("0 today, 10 to Not heedless").performClick()
         assertEquals(io.github.mehrdad_abdi.qintar.ui.navigation.DayDetailRoute("2026-11-15"), navigated.last())
     }
 
@@ -111,7 +111,7 @@ class ReaderScreenTest {
         compose.waitForIdle()
 
         assertTrue(app.log.events.isEmpty())
-        compose.onNodeWithContentDescription("0 today, 10 ayahs to the first rank").assertIsDisplayed()
+        compose.onNodeWithContentDescription("0 today, 10 to Not heedless").assertIsDisplayed()
     }
 
     @Test
@@ -152,6 +152,29 @@ class ReaderScreenTest {
 
         compose.onNodeWithText("2 ayahs marked").assertDoesNotExist()
         assertEquals(2, app.log.events.size)
+    }
+
+    @Test
+    fun `the pill counts to the next rank and says when it is the goal`() {
+        runBlocking { app.prefs.update { it.copy(goalRank = io.github.mehrdad_abdi.qintar.domain.model.Rank.NOT_HEEDLESS) } }
+        open(ReaderRoute.browse(app.ayah(2, 1).value))
+        compose.onNodeWithContentDescription("0 today, 10 to Not heedless (your goal)").assertIsDisplayed()
+    }
+
+    @Test
+    fun `in a khatm, I finished page after an unread gap asks, and Only page marks just the page`() {
+        val khatm = runBlocking { app.khatms.start("Ramadan khatm") }
+        val page = app.index.pageRange(2)
+        open(ReaderRoute.khatm(khatm.id, startAyahId = page.end.value))
+
+        compose.onNodeWithText("I finished page 2").performClick()
+
+        compose.onNodeWithText("Did you read all ${page.end.value} ayahs from Surah 1 1 to here?").assertIsDisplayed()
+        assertTrue("nothing written yet", app.log.events.isEmpty())
+        compose.onNodeWithText("Only page 2").performClick()
+
+        assertEquals(page.size, app.log.events.size)
+        assertTrue(app.log.events.all { it.ayahId in page && it.context == ReadContext.Khatm(khatm.id) })
     }
 
     @Test

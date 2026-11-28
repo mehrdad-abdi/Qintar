@@ -112,9 +112,11 @@
     <string name="khatm_skip_message">Did you read all %1$s ayahs from %2$s to here?</string>
     <string name="khatm_skip_mark_n">I read %1$s ayahs</string>
     <string name="khatm_skip_only_this">Only this ayah</string>
+    <string name="khatm_page_skip_only_this">Only page %1$s</string>
     <string name="reader_not_found_title">Nothing to read here</string>
     <string name="reader_not_found_message">This khatm, bookmark or group no longer exists.</string>
     <string name="rank_distance_goal">%1$s to %2$s, your goal</string>
+    <string name="rank_distance_next_goal">%1$s to %2$s (your goal)</string>
     <string name="rank_distance_first">%1$s ayahs to the first rank</string>
     <string name="ring_of_next">of %1$s</string>
     <string name="today_streak_none">No streak yet</string>

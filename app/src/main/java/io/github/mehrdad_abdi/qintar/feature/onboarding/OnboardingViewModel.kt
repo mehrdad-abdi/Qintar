@@ -33,11 +33,12 @@ data class OnboardingUiState(
     val finished: Boolean = false,
 ) {
     val pages: List<OnboardingPage>
-        // Both open with the hadith the ranks come from (owner, 2026-11-22).
+        // Both open with the hadith the ranks come from (owner, 2026-11-22). The language comes
+        // before the ranks so they are shown in the language chosen (owner, 2026-11-28).
         get() = if (mode == OnboardingMode.WHATS_NEW) {
             listOf(OnboardingPage.HADITH, OnboardingPage.WHATS_NEW)
         } else {
-            listOf(OnboardingPage.HADITH, OnboardingPage.RANKS, OnboardingPage.LANGUAGE, OnboardingPage.GOAL_AND_REMINDER)
+            listOf(OnboardingPage.HADITH, OnboardingPage.LANGUAGE, OnboardingPage.RANKS, OnboardingPage.GOAL_AND_REMINDER)
         }
 
     val page: OnboardingPage get() = pages[pageIndex.coerceIn(pages.indices)]

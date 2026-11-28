@@ -77,6 +77,7 @@ class SettingsScreenshotTest(private val language: String, private val dark: Boo
     fun onboardingRanks() {
         val vm = app.onboardingViewModel()
         vm.next()
+        vm.next() // the hadith, then the language, then the ranks
         shot("feature_onboarding_ranks", 915) { OnboardingScreen(onFinished = {}, viewModel = vm) }
     }
 

@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
@@ -110,6 +111,7 @@ const val BOOKMARKS_LIST_TAG = "bookmarks-list"
 /** Test tag of the add button's menu. */
 const val BOOKMARKS_ADD_TAG = "bookmarks-add"
 const val BOOKMARKS_ORDER_TAG = "bookmarks-order"
+const val BOOKMARKS_SHOW_TEXT_TAG = "bookmarks-show-text"
 const val BOOKMARKS_READ_ALL_TAG = "bookmarks-read-all"
 
 /**
@@ -154,7 +156,7 @@ fun BookmarksScreen(onNavigate: (route: Any) -> Unit, viewModel: BookmarksViewMo
         ) {
             Text(stringResource(R.string.tab_bookmarks), style = QintarType.Title, color = colors.onSurface, modifier = Modifier.weight(1f))
             ReadAllButton(state) { onNavigate(viewModel.readAllRoute()) }
-            OrderMenu(state.sort, viewModel::onSort, onNavigate)
+            OrderMenu(state.sort, viewModel::onSort, state.showGlimpses, viewModel::onShowGlimpses, onNavigate)
             AddMenu(onNavigate)
         }
         FilterRow(state, viewModel::onFilter)
@@ -195,7 +197,7 @@ fun BookmarksScreen(onNavigate: (route: Any) -> Unit, viewModel: BookmarksViewMo
                             ) {
                                 when (row) {
                                     is BookmarksRow.Section -> GroupCard(row, viewModel, onNavigate)
-                                    is BookmarksRow.Entry -> BookmarkCard(row, state.glimpses[row.item.state.bookmark.range], viewModel, onNavigate)
+                                    is BookmarksRow.Entry -> BookmarkCard(row, state.showGlimpses, state.glimpses[row.item.state.bookmark.range], viewModel, onNavigate)
                                 }
                             }
                         }
@@ -208,9 +210,18 @@ fun BookmarksScreen(onNavigate: (route: Any) -> Unit, viewModel: BookmarksViewMo
     BookmarksDialogs(state.dialog, viewModel)
 }
 
-/** The list's order (Quran order, My order, Newest first) and Arrange (owner, 2026-11-25). */
+/**
+ * The list's order (Quran order, My order, Newest first), "Show text" (owner, 2026-11-28) and
+ * Arrange (owner, 2026-11-25).
+ */
 @Composable
-private fun OrderMenu(sort: BookmarkSort, onSort: (BookmarkSort) -> Unit, onNavigate: (Any) -> Unit) {
+private fun OrderMenu(
+    sort: BookmarkSort,
+    onSort: (BookmarkSort) -> Unit,
+    showGlimpses: Boolean,
+    onShowGlimpses: (Boolean) -> Unit,
+    onNavigate: (Any) -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }, modifier = Modifier.size(Sizes.touchTarget).testTag(BOOKMARKS_ORDER_TAG)) {
@@ -228,6 +239,13 @@ private fun OrderMenu(sort: BookmarkSort, onSort: (BookmarkSort) -> Unit, onNavi
                     onClick = { open = false; onSort(choice) },
                 )
             }
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.bm_show_text)) },
+                trailingIcon = { Checkbox(checked = showGlimpses, onCheckedChange = null) },
+                onClick = { open = false; onShowGlimpses(!showGlimpses) },
+                modifier = Modifier.testTag(BOOKMARKS_SHOW_TEXT_TAG),
+            )
             HorizontalDivider()
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.bm_arrange)) },
@@ -424,11 +442,11 @@ private fun GroupCard(row: BookmarksRow.Section, vm: BookmarksViewModel, onNavig
 
 /**
  * A bookmark's card: read-state ring, title, "7 ayahs" or today's progress, menu; its description,
- * then a glimpse of its text. A tap opens it in the reader. Read today, the card turns
+ * then, when "Show text" is on, a glimpse of its text. A tap opens it in the reader. Read today, the card turns
  * primaryContainer, as everywhere a bookmark is read (R-BMK-8).
  */
 @Composable
-private fun BookmarkCard(row: BookmarksRow.Entry, glimpse: Glimpse?, vm: BookmarksViewModel, onNavigate: (Any) -> Unit) {
+private fun BookmarkCard(row: BookmarksRow.Entry, showGlimpse: Boolean, glimpse: Glimpse?, vm: BookmarksViewModel, onNavigate: (Any) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val item = row.item
     val progress = item.state.progress
@@ -439,7 +457,7 @@ private fun BookmarkCard(row: BookmarksRow.Entry, glimpse: Glimpse?, vm: Bookmar
     val quiet = if (done) colors.onPrimaryContainer else colors.onSurfaceVariant
     val title = bookmarkTitleText(item.title)
     var menu by remember { mutableStateOf(false) }
-    LaunchedEffect(bookmark.range) { vm.onGlimpseNeeded(item.id) }
+    LaunchedEffect(bookmark.range, showGlimpse) { if (showGlimpse) vm.onGlimpseNeeded(item.id) }
     ListCard(done = done, onClick = { onNavigate(ReaderRoute.bookmark(item.id)) }, onLongClick = { menu = true }) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
             ReadStateIndicator(state, progress = progress.fraction)
@@ -466,7 +484,7 @@ private fun BookmarkCard(row: BookmarksRow.Entry, glimpse: Glimpse?, vm: Bookmar
         bookmark.description?.let {
             FoldedDescription(it, quiet, open = false, Modifier.fillMaxWidth().padding(top = Spacing.sm, end = Spacing.md))
         }
-        if (glimpse != null) PassageGlimpse(glimpse, ink, Modifier.padding(top = Spacing.sm, end = Spacing.md))
+        if (showGlimpse && glimpse != null) PassageGlimpse(glimpse, ink, Modifier.padding(top = Spacing.sm, end = Spacing.md))
     }
 }
 

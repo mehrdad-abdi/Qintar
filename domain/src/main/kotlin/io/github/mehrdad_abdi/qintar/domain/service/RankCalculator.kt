@@ -28,6 +28,9 @@ data class RankProgress(
     val captionTargetIsGoal: Boolean get() = goal != null && !goalMet
 
     val toCaptionTarget: Int get() = if (captionTargetIsGoal) toGoal else toNext
+
+    /** The next rank is the goal: the reader's pill, which counts down to the next rank, says so. */
+    val nextIsGoal: Boolean get() = goal != null && next == goal
 }
 
 object RankCalculator {
