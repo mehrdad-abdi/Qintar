@@ -26,8 +26,7 @@ class ReadViewModelTest {
     private val app = DomainFixture()
     private fun read(random: Random = Random(7)) = app.readViewModel(main.dispatcher, random)
 
-    private fun ReadViewModel.goTo(input: String, surah: Int? = null): ReaderRoute? {
-        onGoToSurah(surah)
+    private fun ReadViewModel.goTo(input: String): ReaderRoute? {
         onGoToInput(input)
         return submitGoTo()
     }
@@ -45,14 +44,19 @@ class ReadViewModelTest {
     }
 
     @Test
-    fun `a bare ayah number means the chosen surah`() = runTest {
+    fun `a bare number is a surah, and a typed name suggests surahs`() = runTest {
+        // Owner, 2026-11-25: no "bare ayah numbers refer to" chooser any more.
         val read = read()
         assertNull(read.goTo("255"))
-        assertEquals(GoToProblem.NEEDS_SURAH, read.state.value.goToProblem)
-
-        assertEquals(ReaderRoute.browse(app.ayah(2, 255).value), read.goTo("255", surah = 2))
+        assertEquals(GoToProblem.SURAH_OUT_OF_RANGE, read.state.value.goToProblem)
+        assertEquals(ReaderRoute.browse(app.ayah(36, 1).value), read.goTo("36"))
         assertNull("the error clears when the input is accepted", read.state.value.goToProblem)
-        assertEquals(2, read.state.value.goToSurah?.number)
+
+        // The fixture's surahs are called "Surah 1" … "Surah 114".
+        read.onGoToInput("sur")
+        assertTrue(read.state.value.goToSuggestions.isNotEmpty())
+        read.onGoToInput("2:25")
+        assertTrue(read.state.value.goToSuggestions.isEmpty())
     }
 
     @Test
@@ -63,7 +67,12 @@ class ReadViewModelTest {
         assertEquals(kursi, read.goTo("٢:٢٥٥"))
         assertEquals(ReaderRoute.browse(app.index.pageRange(123).start.value), read.goTo("p۱۲۳"))
         assertEquals(ReaderRoute.browse(app.index.juzRange(12).start.value), read.goTo("j١٢"))
-        assertEquals(kursi, read.goTo("۲۵۵", surah = 2))
+        assertEquals(ReaderRoute.browse(app.ayah(36, 1).value), read.goTo("۳۶"))
+        // Owner, 2026-11-22: the Persian and Arabic letters, too.
+        assertEquals(ReaderRoute.browse(app.index.juzRange(12).start.value), read.goTo("ج12"))
+        assertEquals(ReaderRoute.browse(app.index.pageRange(300).start.value), read.goTo("ص۳۰۰"))
+        assertEquals(ReaderRoute.browse(app.ayah(36, 1).value), read.goTo("s36"))
+        assertEquals(ReaderRoute.browse(app.ayah(36, 1).value), read.goTo("س۳۶"))
     }
 
     @Test
@@ -87,7 +96,7 @@ class ReadViewModelTest {
             assertNull("'$input' must not open", read.goTo(input))
             assertEquals("'$input'", problem, read.state.value.goToProblem)
         }
-        assertNull("114 has 6 ayahs", read.goTo("7", surah = 114))
+        assertNull("114 has 6 ayahs", read.goTo("114:7"))
         assertEquals(GoToProblem.AYAH_OUT_OF_RANGE, read.state.value.goToProblem)
 
         read.onGoToInput("2:255")
@@ -111,17 +120,6 @@ class ReadViewModelTest {
     }
 
     @Test
-    fun `with a surah chosen the random ayah stays in that surah`() = runTest {
-        val read = read(Random(2))
-        read.onGoToSurah(18)
-        val range = app.index.surahRange(18)
-        repeat(300) {
-            val id = checkNotNull(read.randomAyah()).startAyahId
-            assertTrue(id in range.start.value..range.end.value)
-        }
-    }
-
-    @Test
     fun `a random page opens with the whole page as its scope`() = runTest {
         val read = read(Random(3))
         val pages = (1..8000).map {
@@ -138,18 +136,25 @@ class ReadViewModelTest {
     // ---- The indexes -----------------------------------------------------------------------------
 
     @Test
-    fun `the surah list has 114 rows with coverage of what was ever read`() = runTest {
+    fun `the surah bars show what was read today, from anywhere, and start again the next day`() = runTest {
+        // Owner, 2026-11-25: the khatm has its own view; the surah list shows today's reading.
         app.tracker.markRange(app.index.surahRange(112), ReadContext.Browse, ReadMethod.BULK, RangeMode.FILL)
-        app.tracker.mark(app.ayah(114, 1), ReadContext.Browse, ReadMethod.TAP)
+        app.clock.advanceDays(1)
         val read = read()
+        assertTrue("nothing read today, no bars", read.state.value.surahs.all { (it.coverage ?: 0f) == 0f })
+
+        val khatm = app.khatms.start("Ramadan")
+        app.tracker.markRange(app.index.surahRange(1), ReadContext.Khatm(khatm.id), ReadMethod.BULK, RangeMode.FILL)
+        app.tracker.mark(app.ayah(2, 1), ReadContext.Browse, ReadMethod.TAP)
+        app.tracker.mark(app.ayah(2, 1), ReadContext.Browse, ReadMethod.TAP)
         val rows = read.state.value.surahs
         assertEquals(114, rows.size)
-        assertEquals(1f, rows[111].coverage, 0f)
-        assertEquals(1f / 6, rows[113].coverage, 0.001f)
-        assertEquals(0f, rows[0].coverage, 0f)
+        assertEquals("a khatm reading counts", 1f, rows[0].coverage!!, 0f)
+        assertEquals("one ayah, read twice", 1f / 286, rows[1].coverage!!, 0.0001f)
+        assertEquals("read yesterday", 0f, rows[111].coverage ?: 0f, 0f)
 
-        app.tracker.mark(app.ayah(1, 1), ReadContext.Random, ReadMethod.TAP)
-        assertEquals("live", 1f / 7, read.state.value.surahs[0].coverage, 0.001f)
+        app.clock.advanceDays(1)
+        assertTrue("a new day starts empty", read.state.value.surahs.all { (it.coverage ?: 0f) == 0f })
     }
 
     @Test

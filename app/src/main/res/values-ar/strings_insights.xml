@@ -30,13 +30,11 @@
 
     <!-- Day detail -->
     <string name="day_refusal_future">لم يأتِ هذا اليوم بعد، فلا يمكن تعديله.</string>
-    <string name="day_snack_count_set">تغيّر العدد</string>
     <string name="day_snack_deleted">حُذف الإدخال</string>
     <string name="day_snack_tally_changed">تغيّر الإدخال</string>
     <string name="day_snack_tally_deleted">حُذف الإدخال</string>
     <string name="day_add_reading">إضافة قراءة</string>
     <string name="day_invalid_title">تعذّر عرض هذا اليوم</string>
-    <string name="day_set_count_title">تحديد العدد</string>
     <string name="day_future_title">لم يأتِ هذا اليوم بعد</string>
     <string name="day_future_message">لا يمكن تسجيل قراءة ليوم في المستقبل.</string>
     <string name="day_empty_title">لم تُقرأ آيات في هذا اليوم</string>
@@ -95,10 +93,9 @@
     <string name="insights_previous_month">الشهر السابق</string>
     <string name="insights_next_month">الشهر التالي</string>
     <string name="insights_revisit_title">للمراجعة</string>
-    <string name="insights_revisit_long_ago">صفحات قُرئت منذ أطول وقت</string>
-    <string name="insights_revisit_not_yet">صفحات لم تُقرأ بعد</string>
-    <string name="insights_never_read">%1$s من %2$s آية لم تُقرأ قط</string>
     <string name="insights_last_read">آخر قراءة %1$s</string>
     <string name="insights_show_more">عرض المزيد</string>
     <string name="insights_show_less">عرض أقل</string>
+    <string name="insights_revisit_bookmarks">العلامات التي لم تُقرأ منذ أطول مدة</string>
+    <string name="insights_bookmark_never_read">لم تُقرأ من هذه العلامة بعد</string>
 </resources>

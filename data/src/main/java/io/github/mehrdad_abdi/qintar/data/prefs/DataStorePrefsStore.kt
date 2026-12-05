@@ -82,17 +82,21 @@ class DataStorePrefsStore(private val dataStore: DataStore<Preferences>) : Prefs
         private val DAY_START_MINUTES = intPreferencesKey("day_start_minutes")
         private val WEEK_START = stringPreferencesKey("week_start")
         private val CALENDAR_SYSTEM = stringPreferencesKey("calendar_system")
+        private val HIJRI_ADJUST_DAYS = intPreferencesKey("hijri_adjust_days")
         private val LATIN_NUMERALS = booleanPreferencesKey("latin_numerals")
         private val RECITER_ID = stringPreferencesKey("reciter_id")
         private val AUDIO_QUALITY = intPreferencesKey("audio_quality")
         private val PLAYBACK_SPEED = floatPreferencesKey("playback_speed")
         private val COUNT_LISTENED = booleanPreferencesKey("count_listened")
+        private val STOP_BEFORE_SAJDA = booleanPreferencesKey("stop_before_sajda")
+        private val SAJDA_DHIKR = booleanPreferencesKey("sajda_dhikr")
         private val WIFI_ONLY_DOWNLOADS = booleanPreferencesKey("wifi_only_downloads")
         private val REMINDER_ENABLED = booleanPreferencesKey("reminder_enabled")
         private val REMINDER_MINUTES = intPreferencesKey("reminder_minutes")
         private val STREAK_REMINDER_ENABLED = booleanPreferencesKey("streak_reminder_enabled")
         private val STREAK_REMINDER_MINUTES = intPreferencesKey("streak_reminder_minutes")
         private val BOOKMARK_SORT = stringPreferencesKey("bookmark_sort")
+        private val BOOKMARK_GLIMPSES = booleanPreferencesKey("bookmark_glimpses")
         private val LAST_BROWSE_AYAH_ID = intPreferencesKey("last_browse_ayah_id")
         private val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
         private val LEGACY_MIGRATION_STATE = stringPreferencesKey("legacy_migration_state")
@@ -124,17 +128,21 @@ class DataStorePrefsStore(private val dataStore: DataStore<Preferences>) : Prefs
                 dayStartMinutes = p.read(DAY_START_MINUTES)?.takeIf { it in 0..UserPrefs.MAX_DAY_START_MINUTES } ?: d.dayStartMinutes,
                 weekStart = p.enum<WeekStart>(WEEK_START) ?: d.weekStart,
                 calendarSystem = p.enum<CalendarSystem>(CALENDAR_SYSTEM) ?: d.calendarSystem,
+                hijriAdjustDays = (p.read(HIJRI_ADJUST_DAYS) ?: d.hijriAdjustDays).coerceIn(-2, 2),
                 latinNumerals = p.read(LATIN_NUMERALS) ?: d.latinNumerals,
                 reciterId = p.read(RECITER_ID)?.takeIf { it.isNotBlank() } ?: d.reciterId,
                 audioQuality = p.read(AUDIO_QUALITY)?.takeIf { it > 0 } ?: d.audioQuality,
                 playbackSpeed = p.read(PLAYBACK_SPEED)?.takeIf { it.isFinite() && it > 0f } ?: d.playbackSpeed,
                 countListened = p.read(COUNT_LISTENED) ?: d.countListened,
+                stopBeforeSajda = p.read(STOP_BEFORE_SAJDA) ?: d.stopBeforeSajda,
+                sajdaDhikr = p.read(SAJDA_DHIKR) ?: d.sajdaDhikr,
                 wifiOnlyDownloads = p.read(WIFI_ONLY_DOWNLOADS) ?: d.wifiOnlyDownloads,
                 reminderEnabled = p.read(REMINDER_ENABLED) ?: d.reminderEnabled,
                 reminderTime = p.time(REMINDER_MINUTES) ?: d.reminderTime,
                 streakReminderEnabled = p.read(STREAK_REMINDER_ENABLED) ?: d.streakReminderEnabled,
                 streakReminderTime = p.time(STREAK_REMINDER_MINUTES) ?: d.streakReminderTime,
                 bookmarkSort = p.enum<BookmarkSort>(BOOKMARK_SORT) ?: d.bookmarkSort,
+                bookmarkGlimpses = p.read(BOOKMARK_GLIMPSES) ?: d.bookmarkGlimpses,
                 lastBrowseAyahId = p.read(LAST_BROWSE_AYAH_ID)?.let(AyahId::orNull),
                 onboardingDone = p.read(ONBOARDING_DONE) ?: d.onboardingDone,
                 legacyMigrationState = p.enum<LegacyMigrationState>(LEGACY_MIGRATION_STATE) ?: d.legacyMigrationState,
@@ -158,17 +166,21 @@ class DataStorePrefsStore(private val dataStore: DataStore<Preferences>) : Prefs
             p.put(DAY_START_MINUTES, u.dayStartMinutes)
             p.put(WEEK_START, u.weekStart.name)
             p.put(CALENDAR_SYSTEM, u.calendarSystem.name)
+            p.put(HIJRI_ADJUST_DAYS, u.hijriAdjustDays)
             p.put(LATIN_NUMERALS, u.latinNumerals)
             p.put(RECITER_ID, u.reciterId)
             p.put(AUDIO_QUALITY, u.audioQuality)
             p.put(PLAYBACK_SPEED, u.playbackSpeed)
             p.put(COUNT_LISTENED, u.countListened)
+            p.put(STOP_BEFORE_SAJDA, u.stopBeforeSajda)
+            p.put(SAJDA_DHIKR, u.sajdaDhikr)
             p.put(WIFI_ONLY_DOWNLOADS, u.wifiOnlyDownloads)
             p.put(REMINDER_ENABLED, u.reminderEnabled)
             p.put(REMINDER_MINUTES, u.reminderTime.minutes())
             p.put(STREAK_REMINDER_ENABLED, u.streakReminderEnabled)
             p.put(STREAK_REMINDER_MINUTES, u.streakReminderTime.minutes())
             p.put(BOOKMARK_SORT, u.bookmarkSort.name)
+            p.put(BOOKMARK_GLIMPSES, u.bookmarkGlimpses)
             p.put(LAST_BROWSE_AYAH_ID, u.lastBrowseAyahId?.value)
             p.put(ONBOARDING_DONE, u.onboardingDone)
             p.put(LEGACY_MIGRATION_STATE, u.legacyMigrationState.name)

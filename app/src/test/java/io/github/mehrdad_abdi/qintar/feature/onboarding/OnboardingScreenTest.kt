@@ -35,18 +35,26 @@ class OnboardingScreenTest {
     }
 
     @Test
-    fun `the tour walks through the ranks, the language, and the goal and reminder, then starts`() {
+    fun `the tour walks through the language, the ranks, and the goal and reminder, then starts`() {
         val app = DomainFixture()
         open(app)
 
-        compose.onNodeWithText("Welcome").assertIsDisplayed()
-        compose.onNodeWithText("Read a little every day").assertIsDisplayed()
+        // The tour opens with the Bismillah and the hadith the ranks come from, in three languages.
+        compose.onNodeWithTag(OnboardingTags.HADITH).assertIsDisplayed()
+        compose.onNodeWithText("الْغَافِلِينَ", substring = true).assertExists()
+        compose.onNodeWithText("heedless", substring = true).assertExists()
+        compose.onNodeWithText("غافلان", substring = true).assertExists()
         compose.onNodeWithTag(OnboardingTags.NEXT).performClick()
 
+        // The language comes before the ranks, so they are shown in it (owner, 2026-11-28).
         compose.onNodeWithText("Choose your language").assertIsDisplayed()
         compose.onNodeWithTag(OnboardingTags.LANGUAGE_PREFIX + AppLanguage.ARABIC.name).performClick()
         compose.waitForIdle()
         assertEquals(AppLanguage.ARABIC, app.prefs.current.language)
+        compose.onNodeWithTag(OnboardingTags.NEXT).performClick()
+
+        compose.onNodeWithText("Welcome").assertIsDisplayed()
+        compose.onNodeWithText("Read a little every day").assertIsDisplayed()
         compose.onNodeWithTag(OnboardingTags.NEXT).performClick()
 
         compose.onNodeWithText("A goal and a reminder").assertIsDisplayed()
@@ -79,14 +87,17 @@ class OnboardingScreenTest {
     fun `back returns to the previous page`() {
         open(DomainFixture())
         compose.onNodeWithTag(OnboardingTags.NEXT).performClick()
+        compose.onNodeWithTag(OnboardingTags.NEXT).performClick()
         compose.onNodeWithTag(OnboardingTags.BACK).performClick()
-        compose.onNodeWithText("Read a little every day").assertIsDisplayed()
+        compose.onNodeWithText("Choose your language").assertIsDisplayed()
     }
 
     @Test
-    fun `a migrated user gets one what's new page`() {
+    fun `a migrated user gets the hadith and one what's new page`() {
         val app = DomainFixture(initialPrefs = UserPrefs(legacyMigrationState = LegacyMigrationState.MIGRATED))
         open(app)
+        compose.onNodeWithTag(OnboardingTags.HADITH).assertIsDisplayed()
+        compose.onNodeWithTag(OnboardingTags.NEXT).performClick()
 
         compose.onNodeWithText("Welcome to Qintar 2").assertIsDisplayed()
         compose.onNodeWithTag(OnboardingTags.NEXT).assertDoesNotExist()
@@ -95,5 +106,18 @@ class OnboardingScreenTest {
         compose.waitUntil(5_000) { finished > 0 }
         assertEquals(1, finished)
         assertTrue(app.prefs.current.onboardingDone)
+    }
+
+    @Test
+    fun `turning the reminder on in the tour saves it and offers the time`() {
+        org.robolectric.Shadows.shadowOf(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>())
+            .grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val app = DomainFixture()
+        open(app)
+        repeat(3) { compose.onNodeWithTag(OnboardingTags.NEXT).performClick() }
+        compose.onNodeWithTag(OnboardingTags.REMINDER).performScrollTo().performClick()
+        compose.waitForIdle()
+        assertTrue("the reminder is on", app.prefs.current.reminderEnabled)
+        compose.onNodeWithText("Time").performScrollTo().assertIsDisplayed()
     }
 }

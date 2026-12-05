@@ -59,12 +59,31 @@ class SettingsScreensTest {
     private fun tag(tag: String) = compose.onNodeWithTag(tag).performScrollTo()
 
     @Test
-    fun `the sections are all there, and calendar system is not offered`() {
+    fun `the sections are all there, with the calendar`() {
         open()
         for (title in listOf("Appearance", "Reading", "Goal and days", "Reminders", "Data", "About")) {
             compose.onNodeWithText(title).performScrollTo().assertIsDisplayed()
         }
-        compose.onNodeWithText("Calendar system").assertDoesNotExist()
+        compose.onNodeWithTag(SettingsTags.CALENDAR).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `the calendar is chosen, and the Hijri adjustment shows only for the Hijri calendar`() {
+        open()
+        compose.onNodeWithTag(SettingsTags.HIJRI_ADJUST).assertDoesNotExist()
+        tag(SettingsTags.CALENDAR).performClick()
+        compose.onNodeWithTag("${SettingsTags.CALENDAR}-option-PERSIAN").performClick()
+        compose.waitForIdle()
+        assertEquals(io.github.mehrdad_abdi.qintar.domain.model.CalendarSystem.PERSIAN, app.prefs.current.calendarSystem)
+        compose.onNodeWithTag(SettingsTags.HIJRI_ADJUST).assertDoesNotExist()
+
+        tag(SettingsTags.CALENDAR).performClick()
+        compose.onNodeWithTag("${SettingsTags.CALENDAR}-option-ISLAMIC").performClick()
+        compose.waitForIdle()
+        tag(SettingsTags.HIJRI_ADJUST).performClick()
+        compose.onNodeWithTag("${SettingsTags.HIJRI_ADJUST}-option--1").performClick()
+        compose.waitForIdle()
+        assertEquals(-1, app.prefs.current.hijriAdjustDays)
     }
 
     @Test
@@ -132,6 +151,21 @@ class SettingsScreensTest {
 
         tag(SettingsTags.LICENCES).performClick()
         assertEquals(listOf<Any>(LicencesRoute), navigated)
+    }
+
+    @Test
+    fun `about has the hadith the ranks come from, to read again`() {
+        open()
+        tag(SettingsTags.HADITH).performScrollTo().performClick()
+        compose.onNodeWithText("will not be written among the heedless", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("الْغَافِلِينَ", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `about has the diagnostics row`() {
+        open()
+        tag(SettingsTags.DIAGNOSTICS).performScrollTo().performClick()
+        assertEquals(listOf<Any>(io.github.mehrdad_abdi.qintar.ui.navigation.DiagnosticsRoute), navigated)
     }
 
     @Test
@@ -252,5 +286,19 @@ class SettingsScreensTest {
     fun `nothing is drawn while there is nothing to say`() {
         compose.setContent { QintarTheme { MigrationNoticeCard(MigrationNotice.Hidden, onDismiss = {}, onRetry = {}) } }
         compose.onNodeWithTag(MIGRATION_CARD_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "fa")
+    fun `About's hadith is in the app language only, without the Bismillah`() {
+        open()
+        // Settings shows a Bismillah elsewhere (the Quran font preview); opening the hadith adds none.
+        val basmalas = compose.onAllNodesWithText("بِسْمِ", substring = true).fetchSemanticsNodes().size
+        tag(SettingsTags.HADITH).performClick()
+        val res = ApplicationProvider.getApplicationContext<android.content.Context>().resources
+        compose.onNodeWithText(res.getString(io.github.mehrdad_abdi.qintar.R.string.hadith_text_fa)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(res.getString(io.github.mehrdad_abdi.qintar.R.string.hadith_text_en)).assertDoesNotExist()
+        compose.onNodeWithText(res.getString(io.github.mehrdad_abdi.qintar.R.string.hadith_text_ar)).assertDoesNotExist()
+        assertEquals(basmalas, compose.onAllNodesWithText("بِسْمِ", substring = true).fetchSemanticsNodes().size)
     }
 }

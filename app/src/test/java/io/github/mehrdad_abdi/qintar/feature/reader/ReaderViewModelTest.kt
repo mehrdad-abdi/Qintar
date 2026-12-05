@@ -15,6 +15,7 @@ import io.github.mehrdad_abdi.qintar.testing.countOf
 import io.github.mehrdad_abdi.qintar.testing.readerViewModel
 import io.github.mehrdad_abdi.qintar.testing.row
 import io.github.mehrdad_abdi.qintar.ui.designsystem.AyahCheckState
+import io.github.mehrdad_abdi.qintar.ui.navigation.BookmarkEditorRoute
 import io.github.mehrdad_abdi.qintar.ui.navigation.ReaderRoute
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -61,37 +62,9 @@ class ReaderViewModelTest {
     }
 
     @Test
-    fun `set count raises, lowers and clears today's count of one ayah`() = runTest {
-        val reader = browse()
-        val ayah = app.ayah(2, 255)
-        reader.onCheck(reader.row(ayah))
-
-        reader.onSetCountRequested(reader.row(ayah))
-        assertEquals("pre-filled with today's count", ReaderDialog.SetCount(reader.row(ayah), 1), reader.state.value.dialog)
-        reader.onSetCount(100)
-
-        assertNull(reader.state.value.dialog)
-        assertEquals(100, reader.countOf(ayah))
-        assertEquals(100, dayTotal())
-
-        reader.onSetCountRequested(reader.row(ayah))
-        reader.onSetCount(3)
-        assertEquals(3, reader.countOf(ayah))
-
-        reader.onSetCountRequested(reader.row(ayah))
-        reader.onSetCount(0)
-        assertEquals(0, reader.countOf(ayah))
-        assertEquals(0, dayTotal())
-    }
-
-    @Test
-    fun `dismissing the set count dialog changes nothing`() = runTest {
-        val reader = browse()
-        reader.onSetCountRequested(reader.row(app.ayah(2, 2)))
-        reader.onDialogDismissed()
-        reader.onSetCount(50)
-
-        assertEquals(0, dayTotal())
+    fun `today's readings opens the list of today's readings`() = runTest {
+        // Owner, 2026-11-22: an unwanted check is deleted there; the ayah's "Set count" is gone.
+        assertEquals(io.github.mehrdad_abdi.qintar.ui.navigation.DayDetailRoute("2026-11-15"), browse().todayReadingsRoute())
     }
 
     // ---- Mark up to here -------------------------------------------------------------------------
@@ -321,6 +294,48 @@ class ReaderViewModelTest {
     }
 
     @Test
+    fun `Read all of the Bookmarks list reads what the list shows, in its order`() = runTest {
+        // Notes item 47 (owner, 2026-11-26): under Unread, only the bookmarks not read today.
+        val group = app.library.createGroup("Morning")
+        val ikhlas = app.library.create(BookmarkDrafts.surah(112, app.index).copy(groupId = group.id))
+        val kursi = app.library.create(BookmarkDrafts.ayah(app.ayah(2, 255)))
+        val fatiha = app.library.create(BookmarkDrafts.surah(1, app.index))
+        app.tracker.markRange(kursi.range, ReadContext.Bookmark(kursi.id), io.github.mehrdad_abdi.qintar.domain.model.ReadMethod.BULK, io.github.mehrdad_abdi.qintar.domain.model.RangeMode.FILL)
+
+        val all = reader(ReaderRoute.bookmarks()).state.value.model!!.segments.map { it.context }
+        assertEquals("Quran order", listOf(fatiha.id, kursi.id, ikhlas.id).map { ReadContext.Bookmark(it) }, all)
+
+        val unread = reader(ReaderRoute.bookmarks(unreadOnly = true)).state.value.model!!.segments.map { it.context }
+        assertEquals(listOf(fatiha.id, ikhlas.id).map { ReadContext.Bookmark(it) }, unread)
+    }
+
+    @Test
+    fun `Read all over a thousand bookmarks watches today's readings with one query, not one per bookmark`() = runTest {
+        // Notes item 43 (owner, 2026-11-26): al-Baqara bookmarked 1000 times must not slow the phone.
+        // Each watched query runs again on every reading, so one per bookmark meant 1000 per tick.
+        repeat(1000) { app.library.create(BookmarkDrafts.surah(2, app.index)) }
+        val log = CountingLog(app.log)
+        val reader = app.readerViewModel(ReaderRoute.bookmarks(), main.dispatcher, log = log)
+        val state = reader.state.value
+        assertEquals(1000, state.model!!.segments.size)
+        assertTrue("watched queries: ${log.watches}", log.watches <= 2)
+
+        val second = reader.row(app.ayah(2, 1), 1)
+        reader.onCheck(second)
+        assertEquals(1, reader.countOf(app.ayah(2, 1), 1))
+        assertEquals("the same ayah of another bookmark is untouched", 0, reader.countOf(app.ayah(2, 1), 0))
+    }
+
+    /** Counts the queries a screen keeps watching. */
+    private class CountingLog(private val inner: io.github.mehrdad_abdi.qintar.domain.port.ReadLogStore) :
+        io.github.mehrdad_abdi.qintar.domain.port.ReadLogStore by inner {
+        var watches = 0
+        override fun observeAyahCounts(context: ReadContext, day: java.time.LocalDate, range: AyahRange) =
+            inner.observeAyahCounts(context, day, range).also { watches++ }
+        override fun observeBookmarkAyahCounts(day: java.time.LocalDate) = inner.observeBookmarkAyahCounts(day).also { watches++ }
+    }
+
+    @Test
     fun `something that no longer exists shows the not-found state`() = runTest {
         assertEquals(ReaderPhase.NOT_FOUND, reader(ReaderRoute.khatm(99)).state.value.phase)
         assertEquals(ReaderPhase.NOT_FOUND, reader(ReaderRoute.bookmark(99)).state.value.phase)
@@ -381,59 +396,51 @@ class ReaderViewModelTest {
         val ayah = app.ayah(2, 1)
         assertNull("opening at 12 is not an achievement", reader.state.value.reachedRank)
 
-        reader.onSetCountRequested(reader.row(ayah))
-        reader.onSetCount(5)
-        reader.onSetCountRequested(reader.row(ayah))
-        reader.onSetCount(12)
+        app.tracker.setCount(ayah, ReadContext.Browse, app.clock.today(), 5)
+        app.tracker.setCount(ayah, ReadContext.Browse, app.clock.today(), 12)
 
         assertNull(reader.state.value.reachedRank)
 
-        reader.onSetCountRequested(reader.row(ayah))
-        reader.onSetCount(120)
+        app.tracker.setCount(ayah, ReadContext.Browse, app.clock.today(), 120)
         assertEquals("a bulk jump shows the highest rank crossed", Rank.QANIT, reader.state.value.reachedRank)
     }
 
     @Test
-    fun `the pill counts down to the goal rank when one is set`() = runTest {
+    fun `the pill counts down to the next rank, as its bar does, and says when that rank is the goal`() = runTest {
         app.prefs.update { it.copy(goalRank = Rank.QANIT) }
         val reader = browse()
 
         reader.onCheck(reader.row(app.ayah(2, 1)))
-
         val today = reader.state.value.today
-        assertTrue(today.captionTargetIsGoal)
-        assertEquals(99, today.toCaptionTarget)
+        assertEquals(Rank.NOT_HEEDLESS, today.next)
+        assertEquals("not the 99 to the goal (owner, 2026-11-28)", 9, today.toNext)
+        assertFalse(today.nextIsGoal)
+
+        app.prefs.update { it.copy(goalRank = Rank.NOT_HEEDLESS) }
+        assertTrue(reader.state.value.today.nextIsGoal)
     }
 
     // ---- Stars -----------------------------------------------------------------------------------
 
     @Test
-    fun `the star adds and removes a plain bookmark`() = runTest {
+    fun `the star opens the bookmark editor filled with the ayah`() = runTest {
         val reader = browse()
         val ayah = app.ayah(2, 5)
-
-        reader.onStar(reader.row(ayah))
-        assertTrue(ayah in reader.state.value.starred)
-
-        reader.onStar(reader.row(ayah))
-        assertFalse(ayah in reader.state.value.starred)
-        assertNull(reader.state.value.dialog)
+        assertFalse(ayah in reader.state.value.bookmarkedBy)
+        assertEquals(BookmarkEditorRoute.forAyah(ayah.value), reader.bookmarkTarget(reader.row(ayah)))
+        assertTrue("nothing is saved by the star itself", app.bookmarkStore.bookmarks().isEmpty())
     }
 
     @Test
-    fun `removing the star of a bookmark with a description asks first`() = runTest {
-        val kursi = app.ayah(2, 255)
-        app.library.create(BookmarkDrafts.ayah(kursi).copy(description = "After every prayer"))
-        val reader = browse(2, 255)
-        assertTrue(kursi in reader.state.value.starred)
-
-        reader.onStar(reader.row(kursi))
-        assertTrue(reader.state.value.dialog is ReaderDialog.ConfirmUnstar)
-        assertTrue("still there until confirmed", kursi in reader.state.value.starred)
-
-        reader.onUnstarConfirmed()
-        assertFalse(kursi in reader.state.value.starred)
-        assertTrue(app.bookmarkStore.bookmarks().isEmpty())
+    fun `an ayah inside a bookmark has a filled star that opens that bookmark`() = runTest {
+        val range = io.github.mehrdad_abdi.qintar.domain.model.AyahRange(app.ayah(2, 255), app.ayah(2, 257))
+        val bookmark = app.library.create(
+            io.github.mehrdad_abdi.qintar.domain.model.BookmarkDraft(range, io.github.mehrdad_abdi.qintar.domain.model.BookmarkKind.RANGE),
+        )
+        val reader = browse(2, 256)
+        val inside = app.ayah(2, 256)
+        assertEquals(bookmark.id, reader.state.value.bookmarkedBy[inside])
+        assertEquals(BookmarkEditorRoute(bookmarkId = bookmark.id), reader.bookmarkTarget(reader.row(inside)))
     }
 
     // ---- Opening, text and settings ----------------------------------------------------------------
@@ -478,6 +485,36 @@ class ReaderViewModelTest {
         reader.onVisibleRows(far, far + 5)
 
         assertEquals("ayah 50:1", reader.state.value.texts[app.ayah(50, 1)])
+    }
+
+    /**
+     * The owner's phone (2026-11-27): Read all under Unread flickered. Talaq 65:2–3 and al-An'am 6:59
+     * were on screen together, and every page between them (about 430) was loaded into a cache of 30,
+     * so the text on screen was dropped and loaded again, over and over.
+     */
+    @Test
+    fun `two distant bookmarks on screen together load only their own pages, and keep them`() = runTest {
+        val talaq = app.library.create(io.github.mehrdad_abdi.qintar.domain.model.BookmarkDraft(AyahRange(app.ayah(65, 2), app.ayah(65, 3)), BookmarkKind.RANGE))
+        val anam = app.library.create(BookmarkDrafts.ayah(app.ayah(6, 59)).copy(label = "An'am"))
+        val text = CountingPages(app.text)
+        val reader = app.readerViewModel(ReaderRoute.bookmarks(), main.dispatcher, text = text)
+        val rows = reader.state.value.rows
+        assertEquals("al-An'am, then Talaq", listOf(anam.id, talaq.id), reader.state.value.model!!.segments.map { (it.context as ReadContext.Bookmark).id })
+
+        reader.onVisibleRows(0, rows.lastIndex)
+        reader.onVisibleRows(0, rows.lastIndex)
+
+        val texts = reader.state.value.texts
+        assertTrue(app.ayah(65, 2) in texts && app.ayah(65, 3) in texts && app.ayah(6, 59) in texts)
+        assertTrue("pages read: ${text.pages}", text.pages.size <= 8)
+        assertEquals("nothing is read twice", text.pages.size, text.pages.toSet().size)
+    }
+
+    /** Records each mushaf page read. */
+    private class CountingPages(private val inner: io.github.mehrdad_abdi.qintar.domain.port.QuranTextSource) :
+        io.github.mehrdad_abdi.qintar.domain.port.QuranTextSource by inner {
+        val pages = ArrayList<Int>()
+        override suspend fun page(page: Int) = inner.page(page).also { pages += page }
     }
 
     @Test

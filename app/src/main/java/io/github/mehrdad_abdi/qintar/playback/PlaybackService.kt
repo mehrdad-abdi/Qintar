@@ -71,6 +71,7 @@ class PlaybackService : MediaSessionService() {
     @Inject lateinit var index: Provider<QuranIndex>
     @Inject lateinit var cache: Media3AudioCache
     @Inject lateinit var source: AudioSource
+    @Inject lateinit var diagnostics: io.github.mehrdad_abdi.qintar.diagnostics.Diagnostics
 
     @Inject
     @IoDispatcher
@@ -84,6 +85,9 @@ class PlaybackService : MediaSessionService() {
     private var queue: PlaybackQueue? = null
     private var quran: QuranIndex? = null
     private var cursor: Cursor? = null
+
+    /** A sajda ayah playback stopped before ("Stop before sajda ayahs"); "play" starts there. */
+    private var waitingAt: Cursor? = null
     private var origin: PlaybackOrigin? = null
     private var repeat = RepeatSettings()
     private var settings = UserPrefs()
@@ -121,7 +125,7 @@ class PlaybackService : MediaSessionService() {
         val before = settings
         settings = value
         exo.setPlaybackSpeed(value.playbackSpeed.coerceIn(MIN_SPEED, MAX_SPEED))
-        if (before.reciterId != value.reciterId || before.audioQuality != value.audioQuality) {
+        if (before.reciterId != value.reciterId || before.audioQuality != value.audioQuality || before.stopBeforeSajda != value.stopBeforeSajda) {
             // From the next ayah on; the one being played is not interrupted.
             refreshLookahead()
             publishExtras()
@@ -146,6 +150,7 @@ class PlaybackService : MediaSessionService() {
     // ---- The queue -------------------------------------------------------------------------------
 
     private fun start(request: PlayRequest) {
+        diagnostics.log("player", "play ${request.origin.entry} segments=${request.segments.size} from=${request.startAyah.value}")
         loading?.cancel()
         idle?.cancel()
         publishExtras()
@@ -154,7 +159,12 @@ class PlaybackService : MediaSessionService() {
             // The index is loaded at app start; this waits only in a process that was just created.
             val (index, built) = withContext(io) {
                 val index = index.get()
-                index to PlaybackQueue.build(request.segments, index, basmala = !Reciters.of(settings.reciterId).ayahOneIncludesBasmala)
+                index to PlaybackQueue.build(
+                    request.segments,
+                    index,
+                    basmala = !Reciters.of(settings.reciterId).ayahOneIncludesBasmala,
+                    sajdaDhikr = settings.sajdaDhikr,
+                )
             }
             val at = built.startAt(request.startSegment, request.startAyah) ?: return@launch
             quran = index
@@ -167,7 +177,7 @@ class PlaybackService : MediaSessionService() {
     /** Puts the entry at [at] and the one that follows it into the player. */
     private fun load(at: Cursor, play: Boolean) {
         val queue = queue ?: return
-        val items = listOfNotNull(at, queue.after(at, repeat)).map(::mediaItem)
+        val items = listOfNotNull(at, following(queue, at)).map(::mediaItem)
         cursor = at
         exo.setMediaItems(items, /* resetPosition = */ true)
         exo.prepare()
@@ -189,8 +199,16 @@ class PlaybackService : MediaSessionService() {
         if (exo.mediaItemCount == 0) return
         val at = exo.currentMediaItemIndex
         if (exo.mediaItemCount > at + 1) exo.removeMediaItems(at + 1, exo.mediaItemCount)
-        queue.after(cursor, repeat)?.let { exo.addMediaItem(mediaItem(it)) }
+        following(queue, cursor)?.let { exo.addMediaItem(mediaItem(it)) }
     }
+
+    /** What the player plays after [at] by itself; before a sajda ayah (when asked) nothing: it waits. */
+    private fun following(queue: PlaybackQueue, at: Cursor): Cursor? =
+        when (val step = queue.step(at, repeat, settings.stopBeforeSajda)) {
+            is PlaybackQueue.Step.Play -> step.cursor.also { waitingAt = null }
+            is PlaybackQueue.Step.WaitAt -> { waitingAt = step.cursor; null }
+            PlaybackQueue.Step.End -> { waitingAt = null; null }
+        }
 
     private fun skipToNext() {
         val queue = queue ?: return
@@ -205,8 +223,10 @@ class PlaybackService : MediaSessionService() {
         if (before == null || exo.currentPosition > RESTART_THRESHOLD_MS) exo.seekTo(0) else load(before, exo.playWhenReady)
     }
 
-    /** "Play" after the end of the scope: from its beginning. */
+    /** "Play" after the player stopped: at the sajda ayah it waited before, else from the scope's beginning. */
     private fun restart() {
+        val wait = waitingAt
+        if (wait != null) return load(wait, play = true)
         if ((queue?.size ?: 0) > 0) load(Cursor(0), play = true)
     }
 
@@ -217,6 +237,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun close() {
+        diagnostics.log("player", "closed")
         loading?.cancel()
         idle?.cancel()
         exo.stop()
@@ -236,15 +257,23 @@ class PlaybackService : MediaSessionService() {
         val entry = queue!![cursor.index]
         val language = resources.configuration.locales[0].language
         val surah = quran?.surah(entry.surah)?.displayName(language).orEmpty()
-        val title = if (entry.kind == QueueKind.BASMALA) {
-            getString(R.string.audio_title_basmala, surah)
+        val title = if (entry.kind == QueueKind.SAJDA_DHIKR) {
+            getString(R.string.audio_title_sajda_dhikr)
         } else {
+            // The Bismillah is titled as the surah's first ayah.
             val number = quran?.ref(entry.ayah)?.ayah ?: 0
             getString(R.string.audio_title_ayah, surah, Numerals.format(number, if (settings.latinNumerals) "en" else language))
         }
         return MediaItem.Builder()
             .setMediaId(entry.mediaId)
-            .setUri(source.url(settings.reciterId, entry.audioAyah, settings.audioQuality))
+            .setUri(
+                if (entry.kind == QueueKind.SAJDA_DHIKR) {
+                    // Bundled with the app, so it plays offline.
+                    "android.resource://$packageName/${R.raw.sajda_dhikr}"
+                } else {
+                    source.url(settings.reciterId, entry.audioAyah, settings.audioQuality)
+                },
+            )
             .setMediaMetadata(
                 MediaMetadata.Builder()
                     .setTitle(title)
@@ -298,7 +327,10 @@ class PlaybackService : MediaSessionService() {
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = watchIdle()
 
-        override fun onPlayerError(error: PlaybackException) = counter.onError()
+        override fun onPlayerError(error: PlaybackException) {
+            diagnostics.log("player", "error ${error.errorCodeName}")
+            counter.onError()
+        }
     }
 
     /**

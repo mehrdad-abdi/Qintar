@@ -46,6 +46,8 @@ import io.github.mehrdad_abdi.qintar.playback.origin
 import io.github.mehrdad_abdi.qintar.ui.common.GoToProblem
 import io.github.mehrdad_abdi.qintar.ui.common.RankReachedDetector
 import io.github.mehrdad_abdi.qintar.ui.designsystem.AyahCheckState
+import io.github.mehrdad_abdi.qintar.ui.navigation.BookmarkEditorRoute
+import io.github.mehrdad_abdi.qintar.ui.navigation.DayDetailRoute
 import io.github.mehrdad_abdi.qintar.ui.navigation.ReaderEntry
 import io.github.mehrdad_abdi.qintar.ui.navigation.ReaderRoute
 import javax.inject.Provider
@@ -78,19 +80,22 @@ sealed interface ReaderTitle {
 
     /** Browse and Random: the surah being read. */
     data object CurrentSurah : ReaderTitle
+
+    /** Every bookmark (the Bookmarks list's playback). */
+    data object AllBookmarks : ReaderTitle
 }
 
 sealed interface ReaderDialog {
-    val row: ReaderRow.Ayah
-
-    /** "Set count…": [current] is today's count in the row's context. */
-    data class SetCount(override val row: ReaderRow.Ayah, val current: Int) : ReaderDialog
-
     /** A khatm tick that would leave [gap] minus the tapped ayah unread behind it (§4.2.1). */
-    data class KhatmSkip(override val row: ReaderRow.Ayah, val gap: AyahRange) : ReaderDialog
+    data class KhatmSkip(val row: ReaderRow.Ayah, val gap: AyahRange) : ReaderDialog
+
+    /**
+     * A khatm's "I finished page n" with unread ayahs before the page: [gap] runs from the first of
+     * them to the end of the page (owner, 2026-11-28).
+     */
+    data class KhatmPageSkip(val page: Int, val segment: Int, val gap: AyahRange) : ReaderDialog
 
     /** The star belongs to a bookmark that carries more than a star (§4.7). */
-    data class ConfirmUnstar(override val row: ReaderRow.Ayah, val bookmark: Bookmark) : ReaderDialog
 }
 
 /** What a sheet over the reader shows. */
@@ -104,18 +109,13 @@ enum class ReaderSheet {
 
 /** A bookmark's header in the reader: its description and today's progress against its repeat target. */
 data class SegmentHeaderInfo(
-    val description: String?,
-    /** Σ of today's counts, each capped at the target. */
-    val readings: Int,
-    val required: Int,
-    /** Complete readings today ("37 / 100"). */
-    val fullReadings: Int,
-    val repeatTarget: Int,
+    /** Read today: its tick in the jump list and the "done" count of the position bar. */
     val done: Boolean,
 )
 
 /** The ayah of this reader that is loaded in the player. */
-data class AudioPosition(val segment: Int, val ayah: AyahId)
+/** What the player is on: an ayah, or the Bismillah before [ayah] (its ayah 1) when [basmala]. */
+data class AudioPosition(val segment: Int, val ayah: AyahId, val basmala: Boolean = false)
 
 /** Asks the list to scroll to [row]; [token] tells one request from the next. */
 data class ScrollRequest(val row: Int, val token: Int)
@@ -126,6 +126,8 @@ data class ReaderUiState(
     val title: ReaderTitle = ReaderTitle.CurrentSurah,
     /** Group entry: the title of each segment's bookmark. Empty otherwise. */
     val segmentTitles: List<BookmarkTitle> = emptyList(),
+    /** Group and Read all: the group of each segment's bookmark, null for one without a group. */
+    val segmentGroups: List<Long?> = emptyList(),
     val model: ReaderRowModel? = null,
     /** Where the list opens. */
     val initialRowIndex: Int = 0,
@@ -136,7 +138,8 @@ data class ReaderUiState(
     /** Khatm entry: ayahs with an event of this khatm on any day. */
     val covered: Set<AyahId> = emptySet(),
     val assumedCoveredUpTo: Int = 0,
-    val starred: Set<AyahId> = emptySet(),
+    /** Ayahs in a bookmark, with the bookmark their filled star opens. */
+    val bookmarkedBy: Map<AyahId, Long> = emptyMap(),
     val fontSp: Int = UserPrefs.DEFAULT_FONT_SP,
     val breakAtPauseMarks: Boolean = true,
     val keepScreenOn: Boolean = true,
@@ -152,6 +155,8 @@ data class ReaderUiState(
     val sheet: ReaderSheet? = null,
     val jumpText: String = "",
     val jumpProblem: GoToProblem? = null,
+    /** The surahs a name typed into the go-to field may be. */
+    val jumpSuggestions: List<io.github.mehrdad_abdi.qintar.domain.model.SurahInfo> = emptyList(),
     /** Surahs and juz the scope touches: what the position sheet offers. */
     val scopeSurahs: List<SurahInfo> = emptyList(),
     val scopeJuz: List<Int> = emptyList(),
@@ -170,7 +175,10 @@ data class ReaderUiState(
     /** The row whose ayah is being played: it is highlighted and its button pauses. */
     fun isPlaying(row: ReaderRow.Ayah): Boolean = audioPlaying && isAudioAt(row)
 
-    fun isAudioAt(row: ReaderRow.Ayah): Boolean = audioAt?.let { it.segment == row.segment && it.ayah == row.id } == true
+    fun isAudioAt(row: ReaderRow.Ayah): Boolean = audioAt?.let { !it.basmala && it.segment == row.segment && it.ayah == row.id } == true
+
+    /** The Bismillah before a surah is its own playing row (owner, 2026-11-24). */
+    fun isAudioAt(row: ReaderRow.Basmala): Boolean = audioAt?.let { it.basmala && it.segment == row.segment && it.ayah == model?.surahInfo(row.surah)?.firstAyahId } == true
 
     /** A passage smaller than the whole Quran can be downloaded as one. */
     val canDownloadPassage: Boolean get() = entry != ReaderEntry.KHATM && entry != ReaderEntry.BROWSE
@@ -183,6 +191,52 @@ data class ReaderUiState(
      * "Mark page" is offered only then. [belowRow] is a page divider's row, or the row count for the
      * last page of the scope.
      */
+    /** "Mark page" at the divider [row]: not inside a bookmark, which has its own Mark read at its end. */
+    fun pageMarkOffered(row: Int): Boolean {
+        val divider = model?.rows?.getOrNull(row) ?: return false
+        if (model.segments.getOrNull(divider.segment)?.context is ReadContext.Bookmark) return false
+        return pageAboveHasUnread(row)
+    }
+
+    /**
+     * The segments read as one with [segment]: the bookmarks of its group that stand next to it (a
+     * group is read in order; owner, 2026-11-28), or the segment alone when its bookmark has no group.
+     * The same in a group's reader and in Read all.
+     */
+    fun groupRun(segment: Int): IntRange {
+        val group = segmentGroups.getOrNull(segment) ?: return segment..segment
+        var first = segment
+        while (first > 0 && segmentGroups[first - 1] == group) first--
+        var last = segment
+        while (last < segmentGroups.lastIndex && segmentGroups[last + 1] == group) last++
+        return first..last
+    }
+
+    /** Whether the end of [segment] has an "I read it": only the last bookmark of a group has one, for the whole group. */
+    fun endActionOffered(segment: Int): Boolean = groupRun(segment).last == segment
+
+    /** Whether what the "I read it" at the end of [segment] marks has an ayah not read today. */
+    fun endHasUnread(segment: Int): Boolean = groupRun(segment).any(::segmentHasUnread)
+
+    /** Whether the bookmark of [segment] has an ayah not read today. */
+    fun segmentHasUnread(segment: Int): Boolean =
+        model?.rows?.any { it is ReaderRow.Ayah && it.segment == segment && checkState(it) == AyahCheckState.Unread } == true
+
+    /** Whether the surah that ends at the [SurahEnd][ReaderRow.SurahEnd] row [endRow] has an unread ayah. */
+    fun surahHasUnread(endRow: Int): Boolean {
+        val rows = model?.rows ?: return false
+        var i = endRow - 1
+        while (i >= 0) {
+            when (val row = rows[i]) {
+                is ReaderRow.Ayah -> if (checkState(row) == AyahCheckState.Unread) return true
+                is ReaderRow.SurahHeader, is ReaderRow.SegmentHeader -> return false
+                else -> Unit
+            }
+            i--
+        }
+        return false
+    }
+
     fun pageAboveHasUnread(belowRow: Int): Boolean {
         val rows = model?.rows ?: return false
         var i = minOf(belowRow, rows.size) - 1
@@ -250,6 +304,9 @@ class ReaderViewModel @AssistedInject constructor(
     private val firstVisible = MutableStateFlow<AyahId?>(null)
     private val pages = LinkedHashMap<Int, Map<AyahId, String>>(16, 0.75f, true)
     private val pagesLoading = HashSet<Int>()
+
+    /** The pages the rows on screen and around them need; never dropped from [pages]. */
+    private var neededPages: Set<Int> = emptySet()
     private val rankReached = RankReachedDetector()
     private var reachedJob: Job? = null
 
@@ -276,7 +333,7 @@ class ReaderViewModel @AssistedInject constructor(
             }
         }
         viewModelScope.launch {
-            library.observeStarred().collect { starred -> _state.update { it.copy(starred = starred) } }
+            library.observeBookmarkedAyahs().collect { map -> _state.update { it.copy(bookmarkedBy = map) } }
         }
         viewModelScope.launch {
             downloads.state.collect { download -> _state.update { it.copy(download = download) } }
@@ -299,6 +356,7 @@ class ReaderViewModel @AssistedInject constructor(
                     phase = ReaderPhase.READY,
                     title = opened.title,
                     segmentTitles = opened.segmentTitles,
+                    segmentGroups = opened.segmentGroups,
                     model = opened.model,
                     initialRowIndex = audioRow?.let(opened.model::blockStart) ?: opened.startRow,
                     assumedCoveredUpTo = opened.assumedCoveredUpTo,
@@ -308,7 +366,7 @@ class ReaderViewModel @AssistedInject constructor(
             }
             opened.model.ayahAtOrAfter(audioRow ?: opened.startRow)?.let { loadPagesAround(it, it) }
             observeReadState(opened.model.segments)
-            if (route.entry == ReaderEntry.BOOKMARK || route.entry == ReaderEntry.GROUP) observeHeaders(opened.model.segments)
+            if (route.entry == ReaderEntry.BOOKMARK || route.entry == ReaderEntry.GROUP || route.entry == ReaderEntry.BOOKMARKS) observeHeaders(opened.model.segments)
             if (route.entry == ReaderEntry.KHATM) observeKhatmPosition()
             if (route.entry == ReaderEntry.BROWSE) rememberBrowsePosition()
             player.state.collect(::onPlayerState)
@@ -324,6 +382,7 @@ class ReaderViewModel @AssistedInject constructor(
         val startRow: Int,
         val scopeStarts: List<AyahId>,
         val segmentTitles: List<BookmarkTitle> = emptyList(),
+        val segmentGroups: List<Long?> = emptyList(),
         val assumedCoveredUpTo: Int = 0,
         val index: QuranIndex,
         val scopeSurahs: List<SurahInfo> = emptyList(),
@@ -338,7 +397,7 @@ class ReaderViewModel @AssistedInject constructor(
         val juz = ranges.flatMap { index.juzOf(it.start)..index.juzOf(it.end) }.distinct()
         return Opened(
             opened.model, opened.title, opened.start, opened.startRow, opened.scopeStarts, opened.segmentTitles,
-            opened.assumedCoveredUpTo, index, surahs, juz,
+            opened.segmentGroups, opened.assumedCoveredUpTo, index, surahs, juz,
         )
     }
 
@@ -402,6 +461,25 @@ class ReaderViewModel @AssistedInject constructor(
                     },
                     scopeStarts = group.segments.map { it.range.start },
                     segmentTitles = group.bookmarks.map { BookmarkTitles.of(it.bookmark, index) },
+                    segmentGroups = group.bookmarks.map { group.group.id },
+                    index = index,
+                )
+            }
+            ReaderEntry.BOOKMARKS -> {
+                // "Read all" of the Bookmarks list: what the list shows, in its order (owner, 2026-11-26).
+                val listed = availability.board().listed.filter { !route.unreadOnly || !it.progress.done }
+                if (listed.isEmpty()) return null
+                val model = ReaderRowModel.build(listed.map { it.segment }, index, segmentHeaders = true)
+                val first = listed.firstOrNull { !it.progress.done } ?: listed.first()
+                val segment = listed.indexOf(first)
+                Opened(
+                    model = model,
+                    title = ReaderTitle.AllBookmarks,
+                    start = first.progress.firstBelowTarget ?: first.bookmark.range.start,
+                    startRow = model.rows.indexOfFirst { it.segment == segment },
+                    scopeStarts = listed.map { it.bookmark.range.start },
+                    segmentTitles = listed.map { BookmarkTitles.of(it.bookmark, index) },
+                    segmentGroups = listed.map { it.bookmark.groupId },
                     index = index,
                 )
             }
@@ -420,9 +498,20 @@ class ReaderViewModel @AssistedInject constructor(
     private fun observeReadState(segments: List<Segment>) {
         viewModelScope.launch {
             // Re-keyed by the reading day: a reader left open across the boundary shows the new day.
+            // Several bookmarks (a group, Read all) are watched with one query for every bookmark: a
+            // query per segment ran again for each of them on every reading (notes item 43).
+            val bookmarkIds = segments.map { (it.context as? ReadContext.Bookmark)?.id }
+            val oneQuery = segments.size > 1 && bookmarkIds.all { it != null }
             clock.todayFlow
                 .flatMapLatest { day ->
-                    combine(segments.map { log.observeAyahCounts(it.context, day, it.range) }) { it.toList() }
+                    if (oneQuery) {
+                        log.observeBookmarkAyahCounts(day).map { rows ->
+                            val byBookmark = rows.groupBy { it.bookmarkId }
+                            bookmarkIds.map { id -> byBookmark[id]?.associate { it.ayahId to it.count }.orEmpty() }
+                        }
+                    } else {
+                        combine(segments.map { log.observeAyahCounts(it.context, day, it.range) }) { it.toList() }
+                    }
                 }
                 .collect { counts -> _state.update { it.copy(counts = counts) } }
         }
@@ -432,23 +521,13 @@ class ReaderViewModel @AssistedInject constructor(
         }
     }
 
-    /** Bookmark and group readers: each segment's description and today's progress, live. */
+    /** Bookmark and group readers: whether each bookmark is read today, live. */
     private fun observeHeaders(segments: List<Segment>) {
         viewModelScope.launch {
             availability.observe().collect { board ->
                 val infos = segments.map { segment ->
                     val id = (segment.context as? ReadContext.Bookmark)?.id ?: return@map null
-                    board.state(id)?.let { state ->
-                        val p = state.progress
-                        SegmentHeaderInfo(
-                            description = state.bookmark.description?.takeIf { it.isNotBlank() },
-                            readings = p.readings,
-                            required = p.required,
-                            fullReadings = p.fullReadings,
-                            repeatTarget = p.repeatTarget,
-                            done = p.done,
-                        )
-                    }
+                    board.state(id)?.let { state -> SegmentHeaderInfo(done = state.progress.done) }
                 }
                 _state.update { it.copy(headers = infos) }
             }
@@ -484,17 +563,38 @@ class ReaderViewModel @AssistedInject constructor(
     fun onVisibleRows(firstRow: Int, lastRow: Int) {
         val model = model ?: return
         val first = model.ayahAtOrAfter(firstRow) ?: return
-        val last = model.ayahAtOrAfter(lastRow.coerceAtLeast(firstRow)) ?: first
         firstVisible.value = first.id
         visibleRows = firstRow..lastRow.coerceAtLeast(firstRow)
-        loadPagesAround(first, last)
+        loadPagesNear(firstRow, lastRow.coerceAtLeast(firstRow))
     }
 
     private fun loadPagesAround(first: ReaderRow.Ayah, last: ReaderRow.Ayah) {
-        val lo = minOf(first.page, last.page)
-        val hi = maxOf(first.page, last.page)
-        val wanted = (lo - PREFETCH_PAGES).coerceAtLeast(1)..(hi + PREFETCH_PAGES).coerceAtMost(PAGE_COUNT)
+        val model = model ?: return
+        val firstRow = model.indexOf(first.segment, first.id) ?: return
+        loadPagesNear(firstRow, model.indexOf(last.segment, last.id) ?: firstRow)
+    }
+
+    /**
+     * Loads the pages of the ayahs on screen and of the rows just around them, and keeps those while
+     * dropping others beyond [CACHED_PAGES]. The pages come from the rows, not from the mushaf
+     * between the first and the last: bookmarks far apart in the Quran stand next to each other in a
+     * group or in Read all, and the pages between them (hundreds) were loaded into a cache of 30,
+     * so the text on screen was dropped and loaded again, over and over (owner's phone, 2026-11-27).
+     */
+    private fun loadPagesNear(firstRow: Int, lastRow: Int) {
+        val model = model ?: return
+        val rows = model.rows
+        val from = (firstRow - PREFETCH_ROWS).coerceAtLeast(0)
+        val to = (lastRow + PREFETCH_ROWS).coerceAtMost(rows.lastIndex)
+        val wanted = LinkedHashSet<Int>()
+        for (i in from..to) (rows[i] as? ReaderRow.Ayah)?.let { wanted += it.page }
+        // In the mushaf's own order (a khatm, browsing) the neighbouring pages are read next.
+        for (edge in listOfNotNull(model.ayahAtOrAfter(firstRow), model.ayahAtOrAfter(lastRow))) {
+            for (page in edge.page - PREFETCH_PAGES..edge.page + PREFETCH_PAGES) if (page in 1..PAGE_COUNT) wanted += page
+        }
+        neededPages = wanted
         for (page in wanted) {
+            // The get also marks the page as recently used (access order), so it is dropped last.
             if (pages[page] != null || !pagesLoading.add(page)) continue
             viewModelScope.launch {
                 val loaded = runCatching { withContext(io) { text.page(page) } }
@@ -502,9 +602,8 @@ class ReaderViewModel @AssistedInject constructor(
                 val ayahs = loaded.getOrNull() ?: return@launch
                 pages[page] = ayahs.associate { it.id to it.text }
                 val eldest = pages.keys.iterator()
-                while (pages.size > CACHED_PAGES) {
-                    eldest.next()
-                    eldest.remove()
+                while (pages.size > CACHED_PAGES && eldest.hasNext()) {
+                    if (eldest.next() !in neededPages) eldest.remove()
                 }
                 publishTexts()
             }
@@ -532,32 +631,54 @@ class ReaderViewModel @AssistedInject constructor(
         tracker.mark(row.id, context, ReadMethod.TAP)
     }
 
-    /** "Mark n ayahs": fills the whole unread run that ends at the tapped ayah. */
+    /** "Mark n ayahs": fills the whole unread run that ends at the tapped ayah, or at the page's end. */
     fun onSkipMarkAll() = act {
-        val dialog = takeDialog<ReaderDialog.KhatmSkip>() ?: return@act
-        offerUndo(tracker.markRange(dialog.gap, dialog.row.context, ReadMethod.BULK, RangeMode.FILL))
+        when (val dialog = takeDialog<ReaderDialog>() ?: return@act) {
+            is ReaderDialog.KhatmSkip -> offerUndo(tracker.markRange(dialog.gap, dialog.row.context, ReadMethod.BULK, RangeMode.FILL))
+            is ReaderDialog.KhatmPageSkip -> markPage(dialog.gap, dialog.segment)
+        }
     }
 
-    /** "Only this ayah": the khatm is resumed from a jumped-to position. */
+    /** "Only this ayah" / "Only page n": the khatm is resumed from a jumped-to position. */
     fun onSkipOnlyThis() = act {
-        val dialog = takeDialog<ReaderDialog.KhatmSkip>() ?: return@act
-        tracker.mark(dialog.row.id, dialog.row.context, ReadMethod.TAP)
+        when (val dialog = takeDialog<ReaderDialog>() ?: return@act) {
+            is ReaderDialog.KhatmSkip -> tracker.mark(dialog.row.id, dialog.row.context, ReadMethod.TAP)
+            is ReaderDialog.KhatmPageSkip -> bulk.get().page(dialog.page)?.let { markPage(it, dialog.segment) }
+        }
     }
 
-    fun onSetCountRequested(row: ReaderRow.Ayah) {
-        _state.update { it.copy(dialog = ReaderDialog.SetCount(row, it.count(row))) }
-    }
-
-    fun onSetCount(count: Int) = act {
-        val dialog = takeDialog<ReaderDialog.SetCount>() ?: return@act
-        tracker.setCount(dialog.row.id, dialog.row.context, clock.today(), count)
-    }
-
-    /** From the start of the unread run through this ayah, one reading each; offers Undo. */
     fun onMarkUpToHere(row: ReaderRow.Ayah) = act {
+        if (_state.value.segmentGroups.getOrNull(row.segment) != null) {
+            markGroupUpTo(row)
+            return@act
+        }
         val scopeStart = scopeStarts.getOrNull(row.segment) ?: row.id
         val range = bulk.get().upToHere(row.id, row.context, scopeStart)
         offerUndo(tracker.markRange(range, row.context, ReadMethod.BULK, RangeMode.FILL))
+    }
+
+    /**
+     * A group is read in order (owner, 2026-11-28): "I read up to here" runs back from [tapped] across
+     * the group's earlier bookmarks (in its own reader or in Read all) to just after the nearest ayah read today, each ayah counted under
+     * its own bookmark, as one action with one Undo.
+     */
+    private suspend fun markGroupUpTo(tapped: ReaderRow.Ayah) {
+        val state = _state.value
+        val rows = model?.rows ?: return
+        val end = rows.indexOfFirst { it is ReaderRow.Ayah && it.segment == tapped.segment && it.id == tapped.id }
+        if (end < 0) return
+        val group = state.groupRun(tapped.segment)
+        val run = ArrayList<ReaderRow.Ayah>()
+        for (i in end downTo 0) {
+            val row = rows[i] as? ReaderRow.Ayah ?: continue
+            if (row.segment !in group) break
+            if (i != end && state.checkState(row) != AyahCheckState.Unread) break
+            run += row
+        }
+        val segments = run.asReversed().groupBy { it.segment }.map { (_, ayahs) ->
+            Segment(ayahs.first().context, AyahRange(ayahs.first().id, ayahs.last().id))
+        }
+        offerUndo(tracker.markSegments(segments, ReadMethod.BULK, RangeMode.FILL))
     }
 
     fun onUndoBulk() = act {
@@ -579,22 +700,50 @@ class ReaderViewModel @AssistedInject constructor(
 
     /** "Mark page": the unread ayahs of [page] that lie in the scope of segment [segment]; offers Undo. */
     fun onMarkPage(page: Int, segment: Int) = act {
-        val model = model ?: return@act
-        val target = model.segments.getOrNull(segment) ?: return@act
-        val range = bulk.get().page(page, target.range) ?: return@act
-        offerUndo(tracker.markRange(range, target.context, ReadMethod.BULK, RangeMode.FILL))
-    }
-
-    /** "Log a full reading" of one bookmark: one more reading of every ayah of its passage; one Undo. */
-    fun onLogFullReading(segment: Int) = act {
         val target = model?.segments?.getOrNull(segment) ?: return@act
-        offerUndo(tracker.markRange(target.range, target.context, ReadMethod.BULK, RangeMode.ADD))
+        val range = bulk.get().page(page, target.range) ?: return@act
+        val context = target.context
+        // In a khatm, a page marked past unread ayahs asks first, as a tick does (owner, 2026-11-28).
+        if (context is ReadContext.Khatm) {
+            val gap = tracker.khatmGap(context.id, range.start)
+            if (gap != null && gap.start < range.start) {
+                _state.update { it.copy(dialog = ReaderDialog.KhatmPageSkip(page, segment, AyahRange(gap.start, range.end))) }
+                return@act
+            }
+        }
+        markPage(range, segment)
     }
 
-    /** The same for every bookmark of the group at once, as one action with one Undo. */
-    fun onLogGroupReading() = act {
+    private suspend fun markPage(range: AyahRange, segment: Int) {
+        val target = model?.segments?.getOrNull(segment) ?: return
+        val inScope = range.intersect(target.range) ?: return
+        offerUndo(tracker.markRange(inScope, target.context, ReadMethod.BULK, RangeMode.FILL))
+    }
+
+    /** "Mark surah read": one reading for each unread ayah of [surah] inside the segment's scope. */
+    fun onMarkSurah(surah: Int, segment: Int) = act {
+        val target = model?.segments?.getOrNull(segment) ?: return@act
+        val whole = quran?.surahRange(surah) ?: return@act
+        val from = maxOf(whole.start.value, target.range.start.value)
+        val to = minOf(whole.end.value, target.range.end.value)
+        if (from > to) return@act
+        offerUndo(tracker.markRange(AyahRange(AyahId(from), AyahId(to)), target.context, ReadMethod.BULK, RangeMode.FILL))
+    }
+
+    /**
+     * "I read it" at the end of a bookmark: one reading for each of its ayahs not read today. In a
+     * group (its own reader or Read all), the one at its end marks every bookmark of the group, each
+     * under its own, with one Undo.
+     */
+    fun onMarkSegment(segment: Int) = act {
         val segments = model?.segments ?: return@act
-        offerUndo(tracker.markSegments(segments, ReadMethod.BULK, RangeMode.ADD))
+        val group = _state.value.groupRun(segment)
+        if (group.first != group.last) {
+            offerUndo(tracker.markSegments(group.map(segments::get), ReadMethod.BULK, RangeMode.FILL))
+            return@act
+        }
+        val target = segments.getOrNull(segment) ?: return@act
+        offerUndo(tracker.markRange(target.range, target.context, ReadMethod.BULK, RangeMode.FILL))
     }
 
     // ---- Audio (§7.8) ------------------------------------------------------------------------------
@@ -602,7 +751,7 @@ class ReaderViewModel @AssistedInject constructor(
     /** Where the player is, if what it plays was started from this reader. */
     private fun audioPosition(p: PlayerState): AudioPosition? {
         val item = p.item ?: return null
-        return if (p.origin == route.origin()) AudioPosition(item.segment, item.ayah) else null
+        return if (p.origin == route.origin()) AudioPosition(item.segment, item.ayah, item.basmala) else null
     }
 
     /**
@@ -613,16 +762,19 @@ class ReaderViewModel @AssistedInject constructor(
         val model = model ?: return
         val before = _state.value.audioAt
         val now = audioPosition(p)
-        // The basmala before an ayah is not a row of its own: the ayah it leads to is shown as playing.
         _state.update { it.copy(audioAt = now, audioPlaying = now != null && (p.playing || p.loading)) }
         if (now == null || now == before) return
-        val row = model.indexOf(now.segment, now.ayah) ?: return
-        val previousRow = before?.let { model.indexOf(it.segment, it.ayah) } ?: return
+        val row = rowOf(model, now) ?: return
+        val previousRow = before?.let { rowOf(model, it) } ?: return
         val shown = visibleRows
         if (previousRow in shown && (row >= shown.last || row < shown.first)) {
             _state.update { it.copy(scrollRequest = ScrollRequest(model.blockStart(row), ++scrollToken)) }
         }
     }
+
+    /** The row of [at]: its ayah, or the Bismillah row just before it. */
+    private fun rowOf(model: ReaderRowModel, at: AudioPosition): Int? =
+        model.indexOf(at.segment, at.ayah)?.let { if (at.basmala && model.rows.getOrNull(it - 1) is ReaderRow.Basmala) it - 1 else it }
 
     /** The play button of a row: pause or resume when it is the ayah in the player, otherwise play from it. */
     fun onPlay(row: ReaderRow.Ayah) {
@@ -674,20 +826,20 @@ class ReaderViewModel @AssistedInject constructor(
     }
 
     fun onJumpText(text: String) {
-        _state.update { it.copy(jumpText = text, jumpProblem = null) }
+        _state.update { it.copy(jumpText = text, jumpProblem = null, jumpSuggestions = quran?.let { idx -> GoToParser.suggestions(text, idx) }.orEmpty()) }
     }
 
-    /** The sheet's go-to field: `2:255`, `255` in the surah being read, `p300`, `j12`; must lie in the scope. */
+    /** The sheet's go-to field: `2:255`, `36` or a surah's name, `yasin 12`, `p300`, `j12`; must lie in the scope. */
     fun onJumpSubmit() {
         val index = quran ?: return
         val model = model ?: return
         val text = _state.value.jumpText
-        val currentSurah = firstVisible.value?.let { index.ref(it).surah }
-        when (val result = GoToParser.parse(text, currentSurah, index)) {
+        when (val result = GoToParser.parse(text, index)) {
             is GoToResult.Invalid -> _state.update { it.copy(jumpProblem = GoToProblem.of(result.reason)) }
             else -> {
                 // A page or juz may begin before the scope does: land on the first ayah of it that is in scope.
                 val wanted = when (result) {
+                    is GoToResult.Surah -> index.surahRange(result.surah)
                     is GoToResult.Page -> index.pageRange(result.page)
                     is GoToResult.Juz -> index.juzRange(result.juz)
                     else -> null
@@ -702,6 +854,13 @@ class ReaderViewModel @AssistedInject constructor(
 
     fun onJumpToAyah(ayah: AyahId) {
         scrollToAyah(ayah)
+    }
+
+    /** The jump sheet of a bookmark reader: to the header of that bookmark. */
+    fun onJumpToSegment(segment: Int) {
+        val model = model ?: return
+        val row = model.rows.indexOfFirst { it.segment == segment }.takeIf { it >= 0 } ?: return
+        _state.update { it.copy(scrollRequest = ScrollRequest(row, ++scrollToken), sheet = null) }
     }
 
     fun onJumpToSurah(number: Int) {
@@ -747,16 +906,17 @@ class ReaderViewModel @AssistedInject constructor(
 
     // ---- Star -----------------------------------------------------------------------------------
 
-    fun onStar(row: ReaderRow.Ayah) = act {
-        val result = library.toggleStar(row.id)
-        if (result is StarResult.NeedsConfirmation) {
-            _state.update { it.copy(dialog = ReaderDialog.ConfirmUnstar(row, result.bookmark)) }
-        }
-    }
+    /** "Today's readings": the list of today's readings, where one can be deleted (owner, 2026-11-22). */
+    fun todayReadingsRoute(): DayDetailRoute = DayDetailRoute(clock.today().toString())
 
-    fun onUnstarConfirmed() = act {
-        val dialog = takeDialog<ReaderDialog.ConfirmUnstar>() ?: return@act
-        library.toggleStar(dialog.row.id, confirmed = true)
+    /**
+     * Where "Bookmark this ayah" in an ayah's menu leads (owner, 2026-11-22; in the menu since
+     * 2026-11-27): the editor of the bookmark the ayah is in, or a new bookmark filled with the ayah,
+     * where a description and the end of the range can be added.
+     */
+    fun bookmarkTarget(row: ReaderRow.Ayah): BookmarkEditorRoute {
+        val id = _state.value.bookmarkedBy[row.id]
+        return if (id != null) BookmarkEditorRoute(bookmarkId = id) else BookmarkEditorRoute.forAyah(row.id.value)
     }
 
     fun onDialogDismissed() {
@@ -792,6 +952,9 @@ class ReaderViewModel @AssistedInject constructor(
         /** Pages of text kept in memory (§7.7). */
         const val CACHED_PAGES = 30
         const val PREFETCH_PAGES = 1
+
+        /** Rows around the screen whose pages are loaded ahead, in either direction. */
+        const val PREFETCH_ROWS = 10
         const val BROWSE_POSITION_DEBOUNCE_MILLIS = 500L
         private const val PAGE_COUNT = 604
     }

@@ -78,6 +78,9 @@ data class KhatmCardState(
 data class NowItem(val state: BookmarkState, val title: BookmarkTitle)
 
 /** Bookmarks available at this moment and not done, under their group (null = ungrouped). */
+/** How many unread bookmarks Today lists at most. */
+const val NOW_LIMIT = 5
+
 data class NowSectionState(val group: GroupState?, val items: List<NowItem>)
 
 data class TodayUiState(
@@ -94,9 +97,12 @@ data class TodayUiState(
     val otherKhatms: List<KhatmCardState> = emptyList(),
     val now: List<NowSectionState> = emptyList(),
     val remainingNow: Int = 0,
-    /** Whether any bookmark or group has a schedule: decides which empty state "Now" shows. */
-    val hasRoutine: Boolean = false,
-)
+    /** Whether there is any bookmark: decides which empty state the bookmarks card shows. */
+    val hasBookmarks: Boolean = false,
+) {
+    /** Today lists only the first [NOW_LIMIT] of [remainingNow]. */
+    val hasMoreNow: Boolean get() = remainingNow > now.sumOf { it.items.size }
+}
 
 /**
  * Today (§5.2): everything on it is derived, live, from the log, the khatms and the bookmark board,
@@ -168,6 +174,7 @@ class TodayViewModel(
     ): TodayUiState {
         val firstDay = userPrefs.weekStart.firstDay(systemFirstDay())
         val cards = active.map { it.toCard(index) }
+        val unread = board.unread.map { it.group to it.items }
         return TodayUiState(
             loading = false,
             day = day,
@@ -179,12 +186,26 @@ class TodayViewModel(
             },
             khatm = cards.firstOrNull(),
             otherKhatms = cards.drop(1),
-            now = board.now.map { section ->
-                NowSectionState(section.group, section.items.map { NowItem(it, BookmarkTitles.of(it.bookmark, index)) })
+            // Bookmarks not read today, under their group, then Ungrouped. Schedules are hidden for
+            // now (owner, 2026-11-22), so a schedule neither adds nor hides one here.
+            // Only the first few, so hundreds of bookmarks do not make Today endless (owner, 2026-11-25);
+            // "Show all" opens the Bookmarks tab.
+            now = firstNow(unread).map { (group, items) ->
+                NowSectionState(group, items.map { NowItem(it, BookmarkTitles.of(it.bookmark, index)) })
             },
-            remainingNow = board.remainingNow,
-            hasRoutine = board.all.any { it.schedule != null },
+            remainingNow = unread.sumOf { it.second.size },
+            hasBookmarks = board.all.isNotEmpty(),
         )
+    }
+
+    /** The first [NOW_LIMIT] bookmarks of [sections], in order, keeping their groups. */
+    private fun <G, B> firstNow(sections: List<Pair<G, List<B>>>): List<Pair<G, List<B>>> {
+        var room = NOW_LIMIT
+        return sections.mapNotNull { (group, items) ->
+            val taken = items.take(room)
+            room -= taken.size
+            if (taken.isEmpty()) null else group to taken
+        }
     }
 
     private fun KhatmSnapshot.toCard(index: QuranIndex) = KhatmCardState(
@@ -200,6 +221,9 @@ class TodayViewModel(
         todayPages = todayPages,
         todayGoalFraction = todayGoalFraction,
     )
+
+    /** A tap on the date or the count: the day may have changed while the phone slept (notes item 41). */
+    fun onRefreshDay() = clock.refresh()
 
     /** "Start a khatm" on the empty card. [name] is the localized default name. */
     fun onStartKhatm(name: String) {

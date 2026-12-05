@@ -12,14 +12,17 @@ import io.github.mehrdad_abdi.qintar.domain.model.SurahInfo
 import io.github.mehrdad_abdi.qintar.domain.port.PrefsStore
 import io.github.mehrdad_abdi.qintar.domain.quran.QuranIndex
 import io.github.mehrdad_abdi.qintar.domain.service.GoToParser
+import io.github.mehrdad_abdi.qintar.domain.time.DayClock
 import io.github.mehrdad_abdi.qintar.domain.service.GoToResult
 import io.github.mehrdad_abdi.qintar.domain.service.KhatmProgress
-import io.github.mehrdad_abdi.qintar.domain.service.RevisitRanker
 import io.github.mehrdad_abdi.qintar.feature.khatm.KhatmListItem
 import io.github.mehrdad_abdi.qintar.feature.khatm.toListItem
 import io.github.mehrdad_abdi.qintar.ui.common.GoToProblem
 import io.github.mehrdad_abdi.qintar.ui.navigation.ReaderRoute
 import javax.inject.Inject
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flatMapLatest
+import io.github.mehrdad_abdi.qintar.domain.port.ReadLogStore
 import javax.inject.Provider
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineDispatcher
@@ -33,8 +36,8 @@ import kotlinx.coroutines.withContext
 
 enum class ReadTab { SURAH, JUZ, PAGE }
 
-/** A surah in the index with the share of its ayahs ever read. */
-data class SurahRowState(val surah: SurahInfo, val coverage: Float)
+/** A surah in the index with the share of its ayahs read today; null = none read today. */
+data class SurahRowState(val surah: SurahInfo, val coverage: Float? = null)
 
 /** A juz in the index with the ayah it starts at. */
 data class JuzRowState(val juz: Int, val startSurah: SurahInfo, val start: AyahRef)
@@ -50,8 +53,8 @@ data class ReadUiState(
     val surahs: List<SurahRowState> = emptyList(),
     val juz: List<JuzRowState> = emptyList(),
     val goToInput: String = "",
-    /** The surah a bare ayah number refers to; null = none chosen. */
-    val goToSurah: SurahInfo? = null,
+    /** The surahs a name typed into Go to may be (owner, 2026-11-25). */
+    val goToSuggestions: List<SurahInfo> = emptyList(),
     val goToProblem: GoToProblem? = null,
     /** Khatms in progress, most recent activity first. */
     val khatms: List<KhatmListItem> = emptyList(),
@@ -82,12 +85,14 @@ data class ReadUiState(
  * The Read tab (§5.3): where to continue, the surah / juz / page indexes, "Go to…", random picks, and
  * the khatms in progress. Everything it opens is a [ReaderRoute] the screen hands to `onNavigate`.
  */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class ReadViewModel(
     private val index: Provider<QuranIndex>,
     private val prefs: PrefsStore,
-    private val revisit: Provider<RevisitRanker>,
+    private val log: ReadLogStore,
     private val khatmProgress: Provider<KhatmProgress>,
+    private val clock: DayClock,
     private val io: CoroutineDispatcher,
     private val random: Random,
 ) : ViewModel() {
@@ -96,10 +101,11 @@ class ReadViewModel(
     constructor(
         index: Provider<QuranIndex>,
         prefs: PrefsStore,
-        revisit: Provider<RevisitRanker>,
+        log: ReadLogStore,
         khatmProgress: Provider<KhatmProgress>,
+        clock: DayClock,
         @IoDispatcher io: CoroutineDispatcher,
-    ) : this(index, prefs, revisit, khatmProgress, io, Random.Default)
+    ) : this(index, prefs, log, khatmProgress, clock, io, Random.Default)
 
     private val _state = MutableStateFlow(ReadUiState())
     val state: StateFlow<ReadUiState> = _state.asStateFlow()
@@ -108,21 +114,28 @@ class ReadViewModel(
 
     init {
         viewModelScope.launch {
-            val (idx, ranker, progress) = withContext(io) { Triple(index.get(), revisit.get(), khatmProgress.get()) }
+            val (idx, progress) = withContext(io) { index.get() to khatmProgress.get() }
             quran = idx
             val juz = (1..Quran.JUZ_COUNT).map { n ->
                 val start = idx.juzRange(n).start
                 val ref = idx.ref(start)
                 JuzRowState(n, idx.surah(ref.surah), ref)
             }
-            combine(ranker.observeSurahCoverage(), prefs.prefs, progress.observeActive()) { coverage, p, active ->
-                Triple(coverage, p.lastBrowseAyahId, active)
+            val active = progress.observeActive()
+            // The bars show today's reading, from anywhere (owner, 2026-11-25): the khatm has its own view.
+            val coverage = clock.todayFlow.flatMapLatest { day -> log.observeEventsOfDay(day) }.map { events ->
+                val counts = IntArray(Quran.SURAH_COUNT + 1)
+                for (id in events.mapTo(HashSet()) { it.ayahId }) counts[idx.ref(id).surah]++
+                idx.surahs.associate { it.number to counts[it.number].toFloat() / it.ayahCount }.filterValues { it > 0f }
+            }
+            combine(coverage, prefs.prefs, active) { cover, p, khatms ->
+                Triple(cover, p.lastBrowseAyahId, khatms)
             }.collect { (coverage, last, active) ->
                 _state.update {
                     it.copy(
                         loading = false,
                         juz = juz,
-                        surahs = idx.surahs.map { s -> SurahRowState(s, coverage[s.number] ?: 0f) },
+                        surahs = idx.surahs.map { s -> SurahRowState(s, coverage?.get(s.number)) },
                         continueBrowsing = last?.let { id ->
                             val ref = idx.ref(id)
                             ContinueBrowsing(id, idx.surah(ref.surah), ref.ayah, idx.pageOf(id))
@@ -138,19 +151,15 @@ class ReadViewModel(
 
     fun onFilter(text: String) = _state.update { it.copy(filter = text) }
 
-    fun onGoToInput(text: String) = _state.update { it.copy(goToInput = text, goToProblem = null) }
-
-    /** The surah a bare ayah number refers to ("255" → 2:255 when surah 2 is chosen); null clears it. */
-    fun onGoToSurah(number: Int?) {
-        val surah = number?.let { n -> quran?.takeIf { n in 1..Quran.SURAH_COUNT }?.surah(n) }
-        _state.update { it.copy(goToSurah = surah, goToProblem = null) }
+    fun onGoToInput(text: String) = _state.update {
+        it.copy(goToInput = text, goToProblem = null, goToSuggestions = quran?.let { idx -> GoToParser.suggestions(text, idx) }.orEmpty())
     }
 
     /** Parses the field. Returns the reader to open, or null with [ReadUiState.goToProblem] set. */
     fun submitGoTo(): ReaderRoute? {
         val idx = quran ?: return null
         val current = _state.value
-        return when (val result = GoToParser.parse(current.goToInput, current.goToSurah?.number, idx)) {
+        return when (val result = GoToParser.parse(current.goToInput, idx)) {
             is GoToResult.Invalid -> {
                 _state.update { it.copy(goToProblem = GoToProblem.of(result.reason)) }
                 null
@@ -159,11 +168,10 @@ class ReadViewModel(
         }
     }
 
-    /** A random ayah, uniform over all 6,236 (or over the chosen surah's ayahs). */
+    /** A random ayah, uniform over all 6,236. */
     fun randomAyah(): ReaderRoute? {
-        val idx = quran ?: return null
-        val range = _state.value.goToSurah?.let { idx.surahRange(it.number) } ?: AyahRange.ALL
-        return ReaderRoute.random(random.nextInt(range.start.value, range.end.value + 1))
+        if (quran == null) return null
+        return ReaderRoute.random(random.nextInt(AyahRange.ALL.start.value, AyahRange.ALL.end.value + 1))
     }
 
     /** A random page, uniform over the 604; the reader's scope is that page. */

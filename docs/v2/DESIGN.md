@@ -181,7 +181,7 @@ Priority: **P0** required for 2.0 · **P1** should ship in 2.0, may slip to 2.1 
 | R-BMK-9 | P0 | Bookmark groups ("Morning", "Friday"): a named set of bookmarks that can be found, opened and read as one, with its own schedule. |
 | R-BMK-10 | P0 | A "Now" view lists every bookmark available at this moment. |
 | R-BMK-6 | P0 | Opening a bookmark lands on its first unread ayah; a control jumps there at any time. |
-| R-BMK-7 | P1 | Play all of today's due bookmarks as one queue. |
+| R-BMK-7 | P1 | Play all of today's due bookmarks as one queue (Read all opens them in the reader, which plays them in order). |
 | R-BMK-8 | P0 | A bookmark or group whose ayahs have all been read today (to their repeat target) changes colour, everywhere it is listed. |
 
 **Insights (INS)**
@@ -380,7 +380,7 @@ interface DayClock {
 ```
 
 - `today() = (now() in system zone − dayStartOffset).toLocalDate()`. `dayStartOffset` is the "Day starts at" setting, default 00:00, allowed 00:00–12:00. *Owner to confirm* (Q3): the hadith says "in a night", so a user who reads after midnight may want that counted with the evening before; a 03:00 or 04:00 day start does that.
-- `todayFlow` re-emits at each boundary and on `ACTION_TIME_CHANGED`, `ACTION_TIMEZONE_CHANGED`, `ACTION_DATE_CHANGED`, and when the setting changes.
+- `todayFlow` re-emits at each boundary and on `ACTION_TIME_CHANGED`, `ACTION_TIMEZONE_CHANGED`, `ACTION_DATE_CHANGED`, and when the setting changes. The boundary wait does not run while the phone sleeps and the broadcasts do not reach a frozen app, so the day is also re-checked (`DayClock.refresh()`) whenever the app comes to the foreground, and when the user taps the date or the count on Today (owner, 2026-11-26).
 - **Never cache a date.** Writers call `today()` at the moment of writing. Readers build their queries with `todayFlow.flatMapLatest { day -> … }`. A lint rule or detekt rule forbids `LocalDate.now()` and `System.currentTimeMillis()` outside the `DayClock` implementation.
 - An event's `day` is never recomputed. Changing time zone or the day-start setting affects only future events.
 - All production code receives time through `DayClock`. Tests and instrumented tests replace it (this is the "mock today" asked for in #18).
@@ -401,7 +401,7 @@ interface DayClock {
 - `rankFor(count)` = highest rank whose threshold ≤ count. Rank is always derived from the day total, never stored.
 - Before 10 there is no rank. The UI says how many remain to the first one; it does not invent a rank 0 name.
 - Arabic strings use Arabic letters (ي ك), Persian strings use Persian letters (ی ک). v1 mixed them (F13).
-- *Decision (owner):* a vetted presentation of the hadith's Arabic text with citation is not part of 2.0; narrations as content arrive with the hadith feed in version 3 (§1.4). In 2.0 the ladder is explained in the app's own words (rank names, thresholds, one sentence saying it follows a narration about nightly recitation), and v1's hadith screen and its string are not carried over. *Owner to confirm* (Q2) that this is what was meant.
+- *Decision (owner, revised 2026-11-22, §12):* the hadith itself is shown: the first onboarding page has the Bismillah and the hadith in Arabic, English and Persian, and Settings → About shows it again. The earlier reading of Q2 (no hadith screen in 2.0) was wrong. Narrations as content (the hadith feed) remain version 3.
 
 ### 4.5 Streaks (R-RNK-3)
 
@@ -642,7 +642,7 @@ The reader is opened with `ReaderArgs(segments: List<Segment>, startAt)`, where 
 │   8:2               ⋯    ★    ▷  ● ×2  │  read twice today in this context
 │                                        │
 │  ───── Page 201 · Juz 10 · Hizb 19 ──  │  page divider
-│              [ Mark page 200 read ]    │  appears if the page has unread ayahs
+│              [ I finished page 200 ]   │  appears if the page has unread ayahs
 │                                        │
 │ ┌────────────────────────────────────┐ │
 │ │ ◆ 47 today · 3 to Dhakir     ▓▓▓▓░ │ │  today pill: rank mark, count, next
@@ -655,7 +655,7 @@ The reader is opened with `ReaderArgs(segments: List<Segment>, startAt)`, where 
 
 - One vertical list for the whole scope. No horizontal paging anywhere in the reader (R-RDR-1).
 - Row types: surah header, basmala, ayah, page divider (carries juz and hizb when they change), end-of-scope footer.
-- The **today pill** (R-RDR-10) is the feedback loop of principle 1 and is always visible in the reader, even when the top bar is collapsed: current rank mark, today's ayah count, distance to the next rank, and a thin bar toward it. Every tap visibly moves it. Tapping it opens Today's summary as a sheet.
+- The **today pill** (R-RDR-10) is the feedback loop of principle 1 and is always visible in the reader, even when the top bar is collapsed: current rank mark, today's ayah count, distance to the next rank ("6 to Dhakir", with "(your goal)" when the next rank is the goal; owner, 2026-11-28: the goal's distance next to a bar toward the next rank was confusing), and a thin bar toward it. Every tap visibly moves it. Tapping it opens Today's summary as a sheet.
 - **Rank reached in the reader** (R-RNK-4): the pill's bar fills, the pill takes a gold outline that pulses once (about 600ms), the new rank mark scales in in place of the old one, the text reads "Dhakir reached" for three seconds, and there is one haptic confirmation. Nothing covers the text being read and nothing needs dismissing. With system animations off: the text and mark change without motion.
 - In a group or a bookmark, each segment starts with a **bookmark header**: title, schedule chip, "37 / 100" if it has a repeat target, the full description, and a "Log a full reading" button. A bookmark with a repeat target above 1 also pins a large **+1 full reading** button above the today pill, so a short passage can be counted like a tasbih without scrolling.
 - The check is a 48dp target at the end of the meta line. States: zero (outline), read today (filled, primary, with `×n` from the second reading), covered on an earlier day — khatm only (filled, muted), playing (ring animation around the play icon). The ⋯ menu holds Set count…, Mark up to here, Bookmark…, Copy, Share.
@@ -763,7 +763,7 @@ To         Al-Baqarah ▾   141
 
 ### 5.10 Onboarding
 
-Three short screens on first launch, skippable: the ladder of seven ranks and what earns each; "mark what you read, or just listen"; choose language, optional reminder time (the notification permission is requested here only if a reminder is turned on). Then Today. If v1 data was migrated, a single card on Today says what was carried over.
+Short screens on first launch, skippable: the hadith; the language (first, so the rest is shown in it); the ladder of seven ranks and what earns each; "mark what you read, or just listen"; choose language, optional reminder time (the notification permission is requested here only if a reminder is turned on). Then Today. If v1 data was migrated, a single card on Today says what was carried over.
 
 ### 5.11 Reminders (R-SET-3)
 
@@ -1051,7 +1051,7 @@ SELECT ayah_id, MAX(day), COUNT(*) FROM read_event GROUP BY ayah_id;
 
 *Decision:* no summary or cache tables. A heavy user writes about 365,000 rows a year (1,000 ayahs a day); with the indexes above every query is a range scan. A performance test seeds 1,000,000 events and asserts the Today and month queries stay under 50ms on the CI emulator. Add a cache only if that test fails.
 
-Preferences live in DataStore as one typed `UserPrefs` (language, theme, pureBlack, quranFontSp, breakAtPauseMarks, keepScreenOn, goalRank, dayStartMinutes, weekStart, calendarSystem, latinNumerals, reciterId, audioQuality, playbackSpeed, countListened, wifiOnlyDownloads, reminder and streak-reminder enabled/time, bookmarkSort, lastBrowseAyahId, onboardingDone, legacyMigrationState).
+Preferences live in DataStore as one typed `UserPrefs` (language, theme, pureBlack, quranFontSp, breakAtPauseMarks, keepScreenOn, goalRank, dayStartMinutes, weekStart, calendarSystem, latinNumerals, reciterId, audioQuality, playbackSpeed, countListened, wifiOnlyDownloads, reminder and streak-reminder enabled/time, bookmarkSort, bookmarkGlimpses, lastBrowseAyahId, onboardingDone, legacyMigrationState).
 
 Android Auto Backup: include `qintar.db` and the DataStore file; exclude `quran.db`, audio cache and downloads.
 
@@ -1319,7 +1319,7 @@ Each has a default that will be implemented unless changed.
 | # | Question | Default taken |
 |---|---|---|
 | Q1 | Issue #6 has no description. The finding is that v1's text uses the Farsi yeh everywhere and is meant for a font v1 never shipped, and that Arabic UI strings are typed with Persian letters. Is that the problem you saw? | Yes: fixed by Tanzil text + Amiri Quran font + the letter test. You confirm on the M1 rendering screenshot. |
-| Q2 | You said the hadith text can wait for version 3. Taken to mean: 2.0 explains the ladder in its own words and has no hadith screen; narrations live in bookmark descriptions; the hadith feed is v3. Right? Also, are the English rank names in §4.4 acceptable? | Yes, as described in §4.4. |
+| Q2 | You said the hadith text can wait for version 3. Taken to mean: 2.0 explains the ladder in its own words and has no hadith screen; narrations live in bookmark descriptions; the hadith feed is v3. Right? Also, are the English rank names in §4.4 acceptable? | Rank names yes. The hadith part was misread: the hadith of the ranks is shown in onboarding and About (2026-11-22, §12). |
 | Q3 | The hadith says "in a night". Should the reading day start at midnight, or later (for example 03:00)? | Midnight, with a "Day starts at" setting. |
 | Q4 | *Resolved by the group and schedule design (§4.7):* read items leave the "available now" list for the day; "once" stops recurring after one done day. | — |
 | Q5 | Show sajda type (obligatory / recommended) from Tanzil's metadata, or only "Sajdah"? | Show the type. |
@@ -1334,6 +1334,37 @@ Each has a default that will be implemented unless changed.
 | Q10 | Vazirmatn for all UI text including English, or Inter for Latin? | Vazirmatn everywhere. |
 
 ---
+
+## 12. Changes after the 2.0.0 phone test (owner, 2026-11-22)
+
+The owner tested 2.0.0 on a phone. These decisions replace what the sections named say; where the
+two disagree, this section wins. The full list of findings is in `phone-test-notes.md`.
+
+| Topic | Decision | Replaces |
+|---|---|---|
+| Hadith | First onboarding page (also for users carried over from v1): Bismillah, then the hadith in Arabic, English and Persian, whatever the app language. Settings → About shows it again. The whole hadith, to the explanation of the qintar; the salawat is "peace be upon him and his family"; no book is named under it, so readers of any school read on (owner, 2026-11-26). | §4.4 decision, Q2 |
+| Groups | A group is a set of bookmarks, not a time slot. A bookmark is in at most one group; bookmarks without one stand in the list among the groups (no "Ungrouped" section since 2026-11-25). The group editor offers only ungrouped bookmarks to add, and has a bulk box: one new bookmark per line in the forms of Go to (`2:255`, `2:255-257`, `s36`, `p300`, Persian/Arabic letters and digits), created on Save; a wrong line is reported by its number and blocks Save. | §4.7 groups, §5.6 Groups view |
+| Schedules, readings per day | Hidden in the UI, kept in the model and code (`SHOW_SCHEDULES`, `SHOW_REPEAT_TARGET`). `Bookmark.repeatTarget` is deprecated; new bookmarks get 1. Today and the Bookmarks list ignore schedules. | R-BMK-7/10, §4.7 schedules, §5.6 |
+| Bookmarks tab | One list, no views: filter **All / Unread**; groups and bookmarks without a group side by side in one order, chosen in the list's menu: **Quran order** (default; a group stands at its first ayah), **My order**, **Newest first** (a group by its newest bookmark). **Arrange…** opens a screen of titles only, moved by dragging (a group opens its own Arrange for its bookmarks); a finished drag is saved and switches to My order, keeping the rest as it was shown. **The list is an index** (owner, 2026-11-26): it shows no ayahs and plays nothing; reading, counting and playback happen only in the reader. A tap on a bookmark opens it in the reader; a tap on a group opens the group as one scroll; **Read all** (next to the filter) opens every bookmark the list shows, in its order and filter (under Unread, only the unread ones). A group's arrow shows or hides its bookmarks; on open, groups are open. Each bookmark's card shows its Quran text: the whole passage when it fits in three lines, otherwise a line of its start ending in "…" and a line of its end, cut between words; only a passage's first ayahs (up to 8 when short) and its last are read, for the cards on screen, so a long or much-repeated bookmark costs no more than a short one. Under Unread a bookmark read meanwhile stays until the screen is left. A bookmark's description shows two lines; a group's all of it while open. "Read today" counts only readings made from the bookmark. Today lists the first five unread bookmarks in the same order, then **Show all**. | §5.6 Now / Groups / All |
+| Bookmark playback | Play on a bookmark or group goes on through every following bookmark of the list (across groups; under Unread skipping read ones). The list follows the recited ayah and opens its bookmark; the mini player returns to the list (`ReaderEntry.BOOKMARKS`). | §7.8 scope of a play |
+| Bookmark editor | Kinds: Ayah, Range, Surah, Page (no Juz). A range is one surah and two ayahs. The preview shows the first ayahs, the number left out, then the last ayah. | §5.6 Add / Edit |
+| Star | The ayah star opens the bookmark editor filled with the ayah (or the bookmark the ayah is in). A filled star marks any ayah inside a bookmark. | R-BMK-2 |
+| Reader marking | Inside a bookmark there is no Mark page: the bookmark ends with one **Mark read**. In a khatm and in free reading each surah ends with **Mark surah read**, besides Mark page. Labels speak as the reader (owner, 2026-11-26): "I finished page 200", "I finished Al-Baqarah", "I read it" (end of a bookmark), "I read up to here", "I read 12 ayahs". A bookmark's header in the reader is its title only, with no description, no "N / M today" and no "Log a full reading" (nor one for the group): "I read it" at its end is the one way to mark it read there (owner, 2026-11-27). An ayah's row shows only its check, play and ⋯ (no star, no "surah:ayah": the end marker and the title say it); the ⋯ menu holds "Bookmark this ayah" ("Edit its bookmark" when it is in one) and "I read up to here"; today's readings open from a tap on the reader's pill (owner, 2026-11-27). | §5.4 page divider |
+| Group in the reader (owner, 2026-11-28) | A group is read in order. It ends with one **I read it**, after its last bookmark, which marks every bookmark of the group (each under its own) with one Undo; its bookmarks have none of their own. **I read up to here** in a group runs back across its earlier bookmarks to just after the nearest ayah read today. A single bookmark and "Read all" keep an I read it per bookmark. | §5.4 |
+| Khatm page marking (owner, 2026-11-28) | In a khatm, **I finished page n** with unread ayahs before the page asks as a tick does: "Did you read all n ayahs from … to here?" with I read n ayahs / Only page n / Cancel. | §4.2.1 |
+| Juz marker colour (owner, 2026-11-28) | The juz pill in the reader has the colour of the hizb and quarter markers, not the button colour. | §5.4 |
+| Bookmark glimpses (owner, 2026-11-28) | The Bookmarks list shows passage text only when **Show text** is ticked in its order menu (off by default, kept in `bookmarkGlimpses`). A long passage shows, as one flowing paragraph, about a line's width of its start, "…", and about four-fifths of a line of its end, cut between words and measured by length, not by lines, so the end is never a stray word (al-Fatiha: its first two ayahs, "…", about half of its last); a passage of up to three lines is shown whole. | §5.6 |
+| Onboarding order (owner, 2026-11-28) | Hadith, then language, then the ranks (so they are shown in the chosen language), then goal and reminder. | §5.10 |
+| Surah list | The bar under a surah shows the share of it read today, from anywhere (none if nothing was read today), in place of the divider; the khatm shows its own progress (changed 2026-11-25). | §5.3 surah row |
+| Revisit | Per bookmark: never read from the bookmark first, then the ones read longest ago; a tap opens it. | §4.8 |
+| Audio | Setting **Stop before sajda ayahs** (off by default): playback stops before a sajda ayah and plays it when the listener taps play. Setting **Sajda dhikr after sajda ayahs** (on by default): after a sajda ayah the bundled dhikr (`res/raw/sajda_dhikr.mp3`: سُبْحَانَ رَبِّيَ الْأَعْلَى وَبِحَمْدِهِ and the sajda dua, voice by Google Cloud Text-to-Speech, credited in About) plays, never counted, then playback waits until the listener plays on. | §7.8 |
+| Reminder permission | Whether reminders can be shown is read from the system (permission and the app's notification switch), not from the dialog's answer. The red "blocked" text opens the app's notification settings; coming back allowed turns the asked-for reminder on. | §5.9 reminders |
+| Correcting readings | No "Set count": an unwanted check is deleted. Day detail (also "Today's readings" on Today and in the ayah menu) lists the day's readings; a run opens to its single ayahs, each deletable, with Undo of exactly that batch. | R-TRK-6, §5.7 Day detail |
+| Go to | Also `s36` (surah), and the Persian/Arabic letters ج / جزء (juz), ص / صفحه / صفحة (page), س / سوره / سورة (surah), `/` for the colon; every form in any app language; a one-line hint under the field. | §5.3 |
+| Go to: names | A surah's name in Arabic, Persian or English letters, with or without vowels, alone or with an ayah number (`yasin 12`, `یس ۱۲`, `ملک`); matching surahs drop down under the field and a tap puts the name in it. A bare number is a surah (`36`), everywhere; the "Bare ayah numbers refer to" chooser is gone, and "Random ayah" is over the whole Quran (2026-11-25). | §5.3 |
+| Calendar | Settings → Goal and days → **Calendar**: Gregorian, Persian (solar Hijri) or Hijri (lunar), R-SET-5. Every shown date and the Insights month grid and monthly bars follow it; storage and counts stay on ISO days. Persian is computed exactly (33-year cycle with break years); Hijri is Umm al-Qura (`java.time`), offline, with **Hijri date adjustment** −2…+2 days for where the month is seen earlier or later; no online check (2026-11-25). | §6.6 Dates, R-SET-5 |
+| Bookmarks look | A group and a bookmark are the same card (owner, 2026-11-26): read-state ring (a group's from "done of N"), title, progress, menu, description; a group also has the arrow that shows or hides its bookmarks, which stand indented under it; a bookmark also has its text. No play buttons. Filters show counts. | §5.6, §6 |
+| Diagnostics (canary) | Settings → About → Diagnostics: opt-in, offline record kept in `files/diagnostics` (not backed up): last 500 events (screens, setting changes, notification answers, playback, reminders), every crash with its stack trace, and, only with a second permission, screenshots taken with the floating bug button. "Save report" writes one zip where the user chooses; "Open a GitHub issue" opens the bug template, which asks for the zip. Nothing is sent by the app. | new |
 
 ## Appendix A — Sources checked on 2026-11-15
 

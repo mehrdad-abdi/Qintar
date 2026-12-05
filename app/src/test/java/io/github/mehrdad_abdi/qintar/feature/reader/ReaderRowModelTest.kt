@@ -17,13 +17,37 @@ class ReaderRowModelTest {
     private fun model(vararg ranges: AyahRange, context: (Int) -> ReadContext = { ReadContext.Browse }) =
         ReaderRowModel.build(ranges.mapIndexed { i, range -> Segment(context(i), range) }, index)
 
-    private fun ReaderRowModel.shape(): List<String> = rows.map { row ->
+    /** The text rows; the end-of-surah and end-of-bookmark actions are tested in ReaderGapsViewModelTest. */
+    private fun ReaderRowModel.shape(): List<String> = rows.mapNotNull { row ->
         when (row) {
             is ReaderRow.SegmentHeader -> "segment ${row.segment}"
             is ReaderRow.SurahHeader -> "surah ${row.surah.number}"
             is ReaderRow.Basmala -> "basmala"
             is ReaderRow.Ayah -> "${row.surah}:${row.number}"
             is ReaderRow.PageDivider -> "page ${row.page}"
+            is ReaderRow.SegmentEnd, is ReaderRow.SurahEnd, is ReaderRow.PartStart -> null
+        }
+    }
+
+    @Test
+    fun `every juz, hizb and quarter start is marked once, where it begins, even in the middle of a page`() {
+        val rows = model(AyahRange.ALL).rows
+        val marked = rows.mapNotNull { row ->
+            when (row) {
+                is ReaderRow.PartStart -> row.quarter
+                is ReaderRow.PageDivider -> row.part
+                else -> null
+            }
+        }
+        assertEquals("the first quarter starts with the Quran; every other one is marked", (2..240).toList(), marked)
+        // A mid-page marker stands right before its first ayah's block (surah header, basmala).
+        val midPage = rows.withIndex().filter { it.value is ReaderRow.PartStart }
+        assertTrue("the fixture has quarters starting mid-page", midPage.isNotEmpty())
+        for ((i, row) in midPage) {
+            val ayah = rows.drop(i + 1).first { it is ReaderRow.Ayah } as ReaderRow.Ayah
+            assertEquals((row as ReaderRow.PartStart).quarter, index.hizbQuarterOf(ayah.id))
+            assertTrue(rows.subList(i + 1, rows.indexOf(ayah)).all { it is ReaderRow.SurahHeader || it is ReaderRow.Basmala })
+            assertEquals("not at a page start", (rows[i - 1] as? ReaderRow.Ayah)?.page ?: ayah.page, ayah.page)
         }
     }
 
@@ -133,12 +157,13 @@ class ReaderRowModelTest {
         val kursiRows = model.rows.filterIsInstance<ReaderRow.Ayah>().filter { it.id == kursi.start }
         assertEquals(listOf(ReadContext.Bookmark(10), ReadContext.Bookmark(12)), kursiRows.map { it.context })
         assertEquals("the same ayah twice still has two keys", 2, kursiRows.map { it.key }.toSet().size)
-        assertEquals(10, model.indexOf(2, kursi.start))
+        // Each bookmark ends with its Mark read row, so the third one starts two rows later.
+        assertEquals(12, model.indexOf(2, kursi.start))
     }
 
     @Test
     fun `sajda ayahs are flagged`() {
-        val row = model(index.surahRange(96)).rows.last() as ReaderRow.Ayah
+        val row = model(index.surahRange(96)).rows.last { it is ReaderRow.Ayah } as ReaderRow.Ayah
 
         assertEquals(19, row.number)
         assertTrue(row.sajda != io.github.mehrdad_abdi.qintar.domain.model.SajdaType.NONE)

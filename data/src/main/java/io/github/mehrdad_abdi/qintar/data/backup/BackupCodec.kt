@@ -201,17 +201,21 @@ class BackupCodec @Inject constructor() {
         put("dayStartMinutes", p.dayStartMinutes)
         put("weekStart", p.weekStart.name)
         put("calendarSystem", p.calendarSystem.name)
+        put("hijriAdjustDays", p.hijriAdjustDays)
         put("latinNumerals", p.latinNumerals)
         put("reciterId", p.reciterId)
         put("audioQuality", p.audioQuality)
         put("playbackSpeed", p.playbackSpeed)
         put("countListened", p.countListened)
+        put("stopBeforeSajda", p.stopBeforeSajda)
+        put("sajdaDhikr", p.sajdaDhikr)
         put("wifiOnlyDownloads", p.wifiOnlyDownloads)
         put("reminderEnabled", p.reminderEnabled)
         put("reminderTime", p.reminderTime.format(TIME))
         put("streakReminderEnabled", p.streakReminderEnabled)
         put("streakReminderTime", p.streakReminderTime.format(TIME))
         put("bookmarkSort", p.bookmarkSort.name)
+        put("bookmarkGlimpses", p.bookmarkGlimpses)
     }
 
     // ---------------------------------------------------------------- decode
@@ -378,17 +382,21 @@ class BackupCodec @Inject constructor() {
             dayStartMinutes = json.primitive("dayStartMinutes")?.intOrNull?.takeIf { it in 0..UserPrefs.MAX_DAY_START_MINUTES } ?: d.dayStartMinutes,
             weekStart = json.enumOrNull<WeekStart>("weekStart") ?: d.weekStart,
             calendarSystem = json.enumOrNull<CalendarSystem>("calendarSystem") ?: d.calendarSystem,
+            hijriAdjustDays = json.primitive("hijriAdjustDays")?.intOrNull?.takeIf { it in -2..2 } ?: d.hijriAdjustDays,
             latinNumerals = bool("latinNumerals", d.latinNumerals),
             reciterId = json.text("reciterId")?.takeIf { it.isNotBlank() } ?: d.reciterId,
             audioQuality = json.primitive("audioQuality")?.intOrNull?.takeIf { it > 0 } ?: d.audioQuality,
             playbackSpeed = json.primitive("playbackSpeed")?.floatOrNull?.takeIf { it.isFinite() && it > 0f } ?: d.playbackSpeed,
             countListened = bool("countListened", d.countListened),
+            stopBeforeSajda = bool("stopBeforeSajda", d.stopBeforeSajda),
+            sajdaDhikr = bool("sajdaDhikr", d.sajdaDhikr),
             wifiOnlyDownloads = bool("wifiOnlyDownloads", d.wifiOnlyDownloads),
             reminderEnabled = bool("reminderEnabled", d.reminderEnabled),
             reminderTime = time("reminderTime", d.reminderTime),
             streakReminderEnabled = bool("streakReminderEnabled", d.streakReminderEnabled),
             streakReminderTime = time("streakReminderTime", d.streakReminderTime),
             bookmarkSort = json.enumOrNull<BookmarkSort>("bookmarkSort") ?: d.bookmarkSort,
+            bookmarkGlimpses = bool("bookmarkGlimpses", d.bookmarkGlimpses),
         )
     }
 

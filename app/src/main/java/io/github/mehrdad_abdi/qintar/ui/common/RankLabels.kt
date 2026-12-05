@@ -30,6 +30,22 @@ fun rankCaption(progress: RankProgress): String {
     }
 }
 
+/**
+ * The reader's pill: the distance to the next rank, the one its bar fills toward ("3 to Dhakir"),
+ * with "(your goal)" when that rank is the goal (owner, 2026-11-28). Empty at the top.
+ */
+@Composable
+@ReadOnlyComposable
+fun nextRankCaption(progress: RankProgress): String {
+    val next = progress.next ?: return ""
+    val distance = formatNumber(progress.toNext)
+    return if (progress.nextIsGoal) {
+        stringResource(R.string.rank_distance_next_goal, distance, rankShortName(next.number))
+    } else {
+        stringResource(R.string.rank_distance, distance, rankShortName(next.number))
+    }
+}
+
 /** "Dhakir reached". */
 @Composable
 @ReadOnlyComposable

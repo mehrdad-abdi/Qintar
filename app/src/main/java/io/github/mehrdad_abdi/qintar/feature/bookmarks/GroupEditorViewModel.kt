@@ -17,6 +17,8 @@ import io.github.mehrdad_abdi.qintar.domain.port.PrefsStore
 import io.github.mehrdad_abdi.qintar.domain.quran.QuranIndex
 import io.github.mehrdad_abdi.qintar.domain.service.Availability
 import io.github.mehrdad_abdi.qintar.domain.service.BookmarkLibrary
+import io.github.mehrdad_abdi.qintar.domain.service.BookmarkLine
+import io.github.mehrdad_abdi.qintar.domain.service.BookmarkLines
 import io.github.mehrdad_abdi.qintar.domain.service.BookmarkTitle
 import io.github.mehrdad_abdi.qintar.domain.service.BookmarkTitles
 import io.github.mehrdad_abdi.qintar.ui.common.ScheduleForm
@@ -54,6 +56,12 @@ data class GroupEditorUiState(
     val weekDays: List<DayOfWeek> = weekOrder(DayOfWeek.MONDAY),
     /** In the order they will have once saved; removed ones are gone from this list. */
     val members: List<GroupMember> = emptyList(),
+    /** Bookmarks without a group, in list order: tapping one adds it (a bookmark is in one group at most). */
+    val candidates: List<GroupMember> = emptyList(),
+    /** New bookmarks, one per line in the forms of "Go to" (2:255, 2:255-257, s36, p300), created on Save. */
+    val bulkText: String = "",
+    /** Line numbers of [bulkText] that are not a bookmark; Save waits until they are fixed. */
+    val bulkProblems: List<Int> = emptyList(),
     val problems: Map<String, GroupProblem> = emptyMap(),
     val savedId: Long? = null,
 ) {
@@ -99,19 +107,30 @@ class GroupEditorViewModel(
     private val _state = MutableStateFlow(GroupEditorUiState(isNew = route.groupId == GroupEditorRoute.NEW))
     val state: StateFlow<GroupEditorUiState> = _state.asStateFlow()
 
+    private var quranIndex: QuranIndex? = null
+
     /** The group's bookmarks as they were when the editor opened. */
     private var original: List<Long> = emptyList()
+
+    /** Where each bookmark stands in "Add bookmarks", so one taken out goes back to its place. */
+    private var offerOrder: Map<Long, Int> = emptyMap()
 
     init {
         viewModelScope.launch {
             val quran = withContext(io) { index.get() }
             val userPrefs = prefs.prefs.first()
             val weekDays = weekOrder(userPrefs.weekStart.firstDay(systemFirstDay()))
+            val board = availability.board()
+            quranIndex = quran
+            fun candidatesBesides(members: Set<Long>) =
+                board.ungrouped.filter { it.bookmark.id !in members }.map { GroupMember(it.bookmark.id, BookmarkTitles.of(it.bookmark, quran)) }
             if (route.groupId == GroupEditorRoute.NEW) {
-                _state.update { it.copy(phase = EditorPhase.READY, weekDays = weekDays) }
+                val candidates = candidatesBesides(emptySet())
+                offerOrder = candidates.withIndex().associate { (i, c) -> c.id to i }
+                _state.update { it.copy(phase = EditorPhase.READY, weekDays = weekDays, candidates = candidates) }
                 return@launch
             }
-            val group = availability.board().groups.firstOrNull { it.group.id == route.groupId }
+            val group = board.groups.firstOrNull { it.group.id == route.groupId }
             if (group == null) {
                 _state.update { it.copy(phase = EditorPhase.NOT_FOUND) }
                 return@launch
@@ -119,6 +138,8 @@ class GroupEditorViewModel(
             // The group's own order: the custom order, whatever sort mode the lists are in.
             val members = Availability.sorted(group.bookmarks.map { it.bookmark }, BookmarkSort.CUSTOM)
             original = members.map { it.id }
+            // The group's own bookmarks, if taken out, come after the ungrouped ones, in the group's order.
+            offerOrder = (board.ungrouped.map { it.bookmark.id } + original).withIndex().associate { (i, id) -> id to i }
             _state.update {
                 it.copy(
                     phase = EditorPhase.READY,
@@ -128,6 +149,7 @@ class GroupEditorViewModel(
                     schedule = ScheduleForm.of(group.group.schedule),
                     weekDays = weekDays,
                     members = members.map { m -> GroupMember(m.id, BookmarkTitles.of(m, quran)) },
+                    candidates = candidatesBesides(members.mapTo(HashSet()) { m -> m.id }),
                 )
             }
         }
@@ -162,7 +184,18 @@ class GroupEditorViewModel(
     }
 
     /** Takes the bookmark out of the group on Save; the bookmark itself is kept, ungrouped. */
-    fun onRemove(bookmarkId: Long) = _state.update { it.copy(members = it.members.filter { m -> m.id != bookmarkId }) }
+    fun onRemove(bookmarkId: Long) = _state.update {
+        val member = it.members.firstOrNull { m -> m.id == bookmarkId } ?: return@update it
+        it.copy(members = it.members - member, candidates = (it.candidates + member).sortedBy { c -> offerOrder[c.id] ?: Int.MAX_VALUE })
+    }
+
+    fun onBulkText(value: String) = _state.update { it.copy(bulkText = value, bulkProblems = emptyList()) }
+
+    /** Adds an ungrouped bookmark at the end of the group, on Save. */
+    fun onAdd(bookmarkId: Long) = _state.update {
+        val candidate = it.candidates.firstOrNull { c -> c.id == bookmarkId } ?: return@update it
+        it.copy(members = it.members + candidate, candidates = it.candidates - candidate)
+    }
 
     fun onSave() {
         var current = _state.value
@@ -170,19 +203,24 @@ class GroupEditorViewModel(
         val problems = HashMap(current.problems)
         if (current.name.isBlank()) problems[GroupEditorUiState.NAME] = GroupProblem.NAME_MISSING
         if (current.schedule.problem != null) problems[GroupEditorUiState.SCHEDULE] = GroupProblem.SCHEDULE_INVALID
-        if (problems.isNotEmpty()) {
-            _state.update { it.copy(problems = problems) }
+        val lines = quranIndex?.let { BookmarkLines.parse(current.bulkText, it) }.orEmpty()
+        val bulkProblems = lines.filterIsInstance<BookmarkLine.Problem>().map { it.line }
+        if (problems.isNotEmpty() || bulkProblems.isNotEmpty()) {
+            _state.update { it.copy(problems = problems, bulkProblems = bulkProblems) }
             return
         }
+        val drafts = lines.filterIsInstance<BookmarkLine.Ok>().map { it.draft }
         // "Once" belongs to a bookmark: the group's schedule never carries it.
         val schedule = current.schedule.copy(once = false).toSchedule()
         viewModelScope.launch {
             try {
                 val id = if (current.isNew) {
-                    library.createGroup(current.name, current.description, schedule).id
+                    library.createGroup(current.name, current.description, schedule).id.also { applyMembers(it, current) }
                 } else {
-                    library.updateGroup(route.groupId, current.name, current.description, schedule).id.also { applyMembers(current) }
+                    library.updateGroup(route.groupId, current.name, current.description, schedule).id.also { applyMembers(it, current) }
                 }
+                // The new ones from the bulk box, after the chosen ones, in the order typed.
+                drafts.forEach { library.create(it.copy(groupId = id)) }
                 _state.update { it.copy(savedId = id) }
             } catch (failure: DomainFailure.InvalidInput) {
                 val problem = when (failure.field) {
@@ -197,10 +235,11 @@ class GroupEditorViewModel(
         }
     }
 
-    /** Removes the dropped bookmarks from the group and gives the rest the chosen order. */
-    private suspend fun applyMembers(current: GroupEditorUiState) {
+    /** Removes the dropped bookmarks, moves the added ones in, and gives them the chosen order. */
+    private suspend fun applyMembers(groupId: Long, current: GroupEditorUiState) {
         val kept = current.members.map { it.id }
         original.filter { it !in kept }.forEach { library.moveToGroup(it, null) }
+        kept.filter { it !in original }.forEach { library.moveToGroup(it, groupId) }
         if (kept != original.filter { it in kept }) {
             // Keep the members in the slots they already occupy in the custom order, so that the
             // bookmarks outside the group do not move.

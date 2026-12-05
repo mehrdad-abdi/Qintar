@@ -10,7 +10,12 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
 import io.github.mehrdad_abdi.qintar.domain.model.ReadContext
+import io.github.mehrdad_abdi.qintar.domain.model.RangeMode
+import io.github.mehrdad_abdi.qintar.domain.service.BookmarkDrafts
+import androidx.compose.ui.test.onNodeWithTag
 import io.github.mehrdad_abdi.qintar.domain.model.ReadMethod
 import io.github.mehrdad_abdi.qintar.domain.testing.DomainFixture
 import io.github.mehrdad_abdi.qintar.testing.readerViewModel
@@ -36,16 +41,17 @@ class ReaderScreenTest {
 
     private val app = DomainFixture()
     private var backs = 0
+    private val navigated = ArrayList<Any>()
 
     private fun open(route: ReaderRoute) {
         val viewModel = app.readerViewModel(route, Dispatchers.Unconfined)
         compose.setContent {
-            QintarTheme { ReaderScreen(route, onBack = { backs++ }, onNavigate = {}, viewModel = viewModel) }
+            QintarTheme { ReaderScreen(route, onBack = { backs++ }, onNavigate = { navigated += it }, viewModel = viewModel) }
         }
     }
 
     /** The check of the n-th ayah on screen. */
-    private fun check(n: Int) = compose.onAllNodesWithContentDescription("Mark read")[n]
+    private fun check(n: Int) = compose.onAllNodesWithContentDescription("I read this ayah")[n]
     private fun menu(n: Int) = compose.onAllNodesWithContentDescription("More actions")[n]
 
     @Test
@@ -54,7 +60,7 @@ class ReaderScreenTest {
 
         compose.onAllNodesWithText("Surah 2").assertCountEquals(2) // the title, and the surah header above ayah 1
         compose.onNodeWithContentDescription("Surah 2, ayah 1, not read today").assertIsDisplayed()
-        compose.onNodeWithContentDescription("0 today, 10 ayahs to the first rank").assertIsDisplayed()
+        compose.onNodeWithContentDescription("0 today, 10 to Not heedless").assertIsDisplayed()
         assertTrue("every ayah offers its recitation", compose.onAllNodesWithContentDescription("Play").fetchSemanticsNodes().isNotEmpty())
 
         compose.onNodeWithContentDescription("Back").performClick()
@@ -66,27 +72,28 @@ class ReaderScreenTest {
         open(ReaderRoute.browse(app.ayah(2, 1).value))
 
         check(0).performClick()
-        compose.onNode(hasContentDescription("Mark read") and hasStateDescription("read today")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("I read this ayah") and hasStateDescription("read today")).assertIsDisplayed()
 
         check(0).performClick()
 
-        compose.onNode(hasContentDescription("Mark read") and hasStateDescription("read 2 times today")).assertIsDisplayed()
-        compose.onNodeWithContentDescription("2 today, 8 ayahs to the first rank").assertIsDisplayed()
+        compose.onNode(hasContentDescription("I read this ayah") and hasStateDescription("read 2 times today")).assertIsDisplayed()
+        compose.onNodeWithContentDescription("2 today, 8 to Not heedless").assertIsDisplayed()
         assertEquals(listOf(app.ayah(2, 1), app.ayah(2, 1)), app.log.events.map { it.ayahId })
     }
 
     @Test
-    fun `set count from the row menu`() {
+    fun `today's readings open from the pill, not from an ayah's menu`() {
+        // Owner, 2026-11-27: an ayah's menu was the wrong place; the pill shows today's count.
         open(ReaderRoute.browse(app.ayah(2, 1).value))
 
         menu(0).performClick()
-        compose.onNodeWithText("Set count…").performClick()
-        compose.onNodeWithText("Surah 2 1").assertIsDisplayed()
-        repeat(3) { compose.onNodeWithContentDescription("Increase").performClick() }
-        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithText("Set count…").assertDoesNotExist()
+        compose.onNodeWithText("Add bookmark").assertDoesNotExist() // the star does that (owner, 2026-11-22)
+        compose.onNodeWithText("Today's readings").assertDoesNotExist()
+        androidx.test.espresso.Espresso.pressBack()
 
-        compose.onNode(hasContentDescription("Mark read") and hasStateDescription("read 3 times today")).assertIsDisplayed()
-        assertEquals(3, app.log.events.size)
+        compose.onNodeWithContentDescription("0 today, 10 to Not heedless").performClick()
+        assertEquals(io.github.mehrdad_abdi.qintar.ui.navigation.DayDetailRoute("2026-11-15"), navigated.last())
     }
 
     @Test
@@ -94,7 +101,7 @@ class ReaderScreenTest {
         open(ReaderRoute.browse(app.ayah(2, 1).value))
 
         menu(1).performClick()
-        compose.onNodeWithText("Mark up to here").performClick()
+        compose.onNodeWithText("I read up to here").performClick()
 
         compose.onNodeWithText("2 ayahs marked").assertIsDisplayed()
         assertEquals(2, app.log.events.size)
@@ -104,7 +111,70 @@ class ReaderScreenTest {
         compose.waitForIdle()
 
         assertTrue(app.log.events.isEmpty())
-        compose.onNodeWithContentDescription("0 today, 10 ayahs to the first rank").assertIsDisplayed()
+        compose.onNodeWithContentDescription("0 today, 10 to Not heedless").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a quarter of a hizb that begins mid-page is marked before its first ayah`() {
+        val index = app.index
+        // The first ¼ hizb that starts in the middle of a page.
+        val start = (2..io.github.mehrdad_abdi.qintar.domain.model.Quran.AYAH_COUNT).map { io.github.mehrdad_abdi.qintar.domain.model.AyahId(it) }.first { id ->
+            val before = io.github.mehrdad_abdi.qintar.domain.model.AyahId(id.value - 1)
+            val q = index.hizbQuarterOf(id)
+            q != index.hizbQuarterOf(before) && index.pageOf(id) == index.pageOf(before) && (q - 1) % 4 == 1
+        }
+        open(ReaderRoute.browse(start.value))
+        compose.onNodeWithText("¼ Hizb ${(index.hizbQuarterOf(start) - 1) / 4 + 1}").assertIsDisplayed()
+    }
+
+    @Test
+    fun `the undo message goes away by itself after a few seconds, and the marks stay`() {
+        open(ReaderRoute.browse(app.ayah(2, 1).value))
+        menu(1).performClick()
+        compose.onNodeWithText("I read up to here").performClick()
+        compose.onNodeWithText("2 ayahs marked").assertIsDisplayed()
+
+        compose.mainClock.advanceTimeBy(15_000)
+        compose.waitForIdle()
+
+        compose.onNodeWithText("2 ayahs marked").assertDoesNotExist()
+        assertEquals(2, app.log.events.size)
+    }
+
+    @Test
+    fun `the undo message closes on a swipe, and the marks stay`() {
+        open(ReaderRoute.browse(app.ayah(2, 1).value))
+        menu(1).performClick()
+        compose.onNodeWithText("I read up to here").performClick()
+
+        compose.onNodeWithText("2 ayahs marked").performTouchInput { swipeRight() }
+        compose.waitForIdle()
+
+        compose.onNodeWithText("2 ayahs marked").assertDoesNotExist()
+        assertEquals(2, app.log.events.size)
+    }
+
+    @Test
+    fun `the pill counts to the next rank and says when it is the goal`() {
+        runBlocking { app.prefs.update { it.copy(goalRank = io.github.mehrdad_abdi.qintar.domain.model.Rank.NOT_HEEDLESS) } }
+        open(ReaderRoute.browse(app.ayah(2, 1).value))
+        compose.onNodeWithContentDescription("0 today, 10 to Not heedless (your goal)").assertIsDisplayed()
+    }
+
+    @Test
+    fun `in a khatm, I finished page after an unread gap asks, and Only page marks just the page`() {
+        val khatm = runBlocking { app.khatms.start("Ramadan khatm") }
+        val page = app.index.pageRange(2)
+        open(ReaderRoute.khatm(khatm.id, startAyahId = page.end.value))
+
+        compose.onNodeWithText("I finished page 2").performClick()
+
+        compose.onNodeWithText("Did you read all ${page.end.value} ayahs from Surah 1 1 to here?").assertIsDisplayed()
+        assertTrue("nothing written yet", app.log.events.isEmpty())
+        compose.onNodeWithText("Only page 2").performClick()
+
+        assertEquals(page.size, app.log.events.size)
+        assertTrue(app.log.events.all { it.ayahId in page && it.context == ReadContext.Khatm(khatm.id) })
     }
 
     @Test
@@ -115,10 +185,10 @@ class ReaderScreenTest {
 
         check(1).performClick()
 
-        compose.onNodeWithText("Mark all 2 ayahs from Surah 1 1 to here as read?").assertIsDisplayed()
+        compose.onNodeWithText("Did you read all 2 ayahs from Surah 1 1 to here?").assertIsDisplayed()
         assertTrue("nothing written yet", app.log.events.isEmpty())
 
-        compose.onNodeWithText("Mark 2 ayahs").performClick()
+        compose.onNodeWithText("I read 2 ayahs").performClick()
 
         assertEquals(listOf(1, 2), app.log.events.map { it.ayahId.value })
         assertTrue(app.log.events.all { it.context == ReadContext.Khatm(khatm.id) })
@@ -150,12 +220,57 @@ class ReaderScreenTest {
     }
 
     @Test
-    fun `the star bookmarks the ayah`() {
+    fun `an ayah is bookmarked from its menu, and the row has no star and no surah-ayah number`() {
+        // Owner, 2026-11-27: the star is not used often; the number repeats the end marker and the title.
+        val kursi = runBlocking { app.library.create(BookmarkDrafts.ayah(app.ayah(2, 2))) }
         open(ReaderRoute.browse(app.ayah(2, 1).value))
 
-        compose.onAllNodesWithContentDescription("Bookmark")[0].performClick()
+        compose.onAllNodesWithContentDescription("Bookmark").assertCountEquals(0)
+        compose.onAllNodesWithContentDescription("Bookmarked").assertCountEquals(0)
+        compose.onNodeWithText("2:1").assertDoesNotExist()
 
-        compose.onNodeWithContentDescription("Bookmarked").assertIsDisplayed()
-        assertEquals(app.ayah(2, 1), runBlocking { app.bookmarkStore.bookmarks() }.single().range.start)
+        menu(0).performClick()
+        compose.onNodeWithText("Bookmark this ayah").performClick()
+        assertEquals(io.github.mehrdad_abdi.qintar.ui.navigation.BookmarkEditorRoute.forAyah(app.ayah(2, 1).value), navigated.last())
+
+        // An ayah already in a bookmark opens that bookmark.
+        menu(1).performClick()
+        compose.onNodeWithText("Edit its bookmark").performClick()
+        assertEquals(io.github.mehrdad_abdi.qintar.ui.navigation.BookmarkEditorRoute(bookmarkId = kursi.id), navigated.last())
+        assertEquals("nothing saved until the editor saves", 1, runBlocking { app.bookmarkStore.bookmarks() }.size)
+    }
+
+    // ---- Bookmark readers: the position bar (owner, 2026-11-27) ------------------------------------
+
+    @Test
+    fun `reading several bookmarks, the bar says which bookmark and how many are done, and jumps to one`() {
+        val (kursi, ikhlas) = runBlocking {
+            val group = app.library.createGroup("Morning")
+            app.library.create(BookmarkDrafts.ayah(app.ayah(2, 255)).copy(groupId = group.id)) to
+                app.library.create(BookmarkDrafts.surah(112, app.index).copy(groupId = group.id))
+        }
+        runBlocking { app.tracker.markRange(kursi.range, ReadContext.Bookmark(kursi.id), ReadMethod.BULK, RangeMode.FILL) }
+        val group = runBlocking { app.bookmarkStore.groups().single() }
+        open(ReaderRoute.group(group.id))
+
+        compose.onNodeWithText("Page", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Juz", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Log a full reading of the group").assertDoesNotExist() // owner, 2026-11-27
+        compose.onNodeWithText("1 of 2 done").assertIsDisplayed()
+        compose.onNodeWithText("Bookmark 2 of 2").assertIsDisplayed().performClick()
+
+        compose.onNodeWithTag(JUMP_SHEET_TAG).assertIsDisplayed()
+        compose.onNodeWithText("Surah 2 255", substring = true, useUnmergedTree = true).assertIsDisplayed().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Bookmark 1 of 2").assertIsDisplayed()
+        check(ikhlas.id > 0)
+    }
+
+    @Test
+    fun `one bookmark has no position bar, its header says all`() {
+        val kursi = runBlocking { app.library.create(BookmarkDrafts.ayah(app.ayah(2, 255))) }
+        open(ReaderRoute.bookmark(kursi.id))
+        compose.onNodeWithText("Page", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Bookmark 1 of 1").assertDoesNotExist()
     }
 }

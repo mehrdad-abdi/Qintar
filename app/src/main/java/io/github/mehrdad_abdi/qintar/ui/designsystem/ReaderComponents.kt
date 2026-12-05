@@ -40,6 +40,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -93,22 +94,21 @@ enum class AyahCheckState {
 @Composable
 fun AyahRow(
     text: String,
-    reference: String,
     checkState: AyahCheckState,
     onCheck: () -> Unit,
     modifier: Modifier = Modifier,
     readCount: Int = if (checkState == AyahCheckState.ReadToday) 1 else 0,
-    starred: Boolean = false,
     playing: Boolean = false,
     /** The player is at this ayah, playing or paused: the row keeps its tint while paused. */
     highlighted: Boolean = playing,
     sajdaLabel: String? = null,
     fontSizeSp: Int = QuranTextSizeDefaultSp,
-    accessibilityLabel: String = reference,
+    /** What TalkBack says for the ayah, e.g. "Al-Baqarah, ayah 255". */
+    accessibilityLabel: String = "",
     onTextClick: () -> Unit = {},
     onPlay: (() -> Unit)? = {},
-    onStar: () -> Unit = {},
-    onMenu: () -> Unit = {},
+    /** Null hides the ⋯ menu. */
+    onMenu: (() -> Unit)? = {},
 ) {
     val colors = MaterialTheme.colorScheme
     val stateText = when (checkState) {
@@ -119,7 +119,6 @@ fun AyahRow(
         AyahCheckState.CoveredEarlier -> stringResource(R.string.ayah_state_covered_earlier)
     }
     val markReadLabel = stringResource(R.string.ayah_action_mark_read)
-    val bookmarkLabel = stringResource(R.string.ayah_action_bookmark)
     val playLabel = stringResource(R.string.ayah_action_play)
     val rowTint = if (highlighted) colors.primaryContainer.copy(alpha = 0.35f) else Color.Transparent
 
@@ -127,7 +126,7 @@ fun AyahRow(
         // The Quran font carries its own script; TalkBack gets the reference and state instead
         // of a letter-by-letter reading, plus the row's actions.
         Text(
-            text = text,
+            text = remember(text) { quranDisplay(text) },
             style = quranTextStyle(fontSizeSp),
             color = colors.onSurface,
             modifier = Modifier
@@ -138,7 +137,6 @@ fun AyahRow(
                     contentDescription = "$accessibilityLabel, $stateText"
                     customActions = listOfNotNull(
                         CustomAccessibilityAction(markReadLabel) { onCheck(); true },
-                        CustomAccessibilityAction(bookmarkLabel) { onStar(); true },
                         onPlay?.let { play -> CustomAccessibilityAction(playLabel) { play(); true } },
                     )
                 },
@@ -147,14 +145,9 @@ fun AyahRow(
             modifier = Modifier.fillMaxWidth().padding(start = Spacing.screen, end = Spacing.sm),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = reference,
-                style = QintarType.Numeric,
-                color = colors.onSurfaceVariant,
-                modifier = Modifier.clearAndSetSemantics { },
-            )
+            // No "surah:ayah" here (owner, 2026-11-27): the end marker carries the ayah's number and
+            // the title the surah's name.
             if (sajdaLabel != null) {
-                Spacer(Modifier.width(Spacing.sm))
                 Text(
                     text = sajdaLabel,
                     style = QintarType.Caption,
@@ -166,15 +159,8 @@ fun AyahRow(
                 )
             }
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = onMenu, modifier = Modifier.size(Sizes.touchTarget)) {
+            if (onMenu != null) IconButton(onClick = onMenu, modifier = Modifier.size(Sizes.touchTarget)) {
                 Icon(Icons.Rounded.MoreHoriz, stringResource(R.string.ayah_action_more), tint = colors.onSurfaceVariant)
-            }
-            IconButton(onClick = onStar, modifier = Modifier.size(Sizes.touchTarget)) {
-                Icon(
-                    if (starred) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                    stringResource(if (starred) R.string.ayah_bookmarked else R.string.ayah_action_bookmark),
-                    tint = if (starred) colors.primary else colors.onSurfaceVariant,
-                )
             }
             if (onPlay != null) Box(Modifier.size(Sizes.touchTarget), contentAlignment = Alignment.Center) {
                 if (playing) PlayingRing()
@@ -296,8 +282,11 @@ fun SurahHeader(
 fun BasmalaRow(
     modifier: Modifier = Modifier,
     fontSizeSp: Int = QuranTextSizeDefaultSp,
+    /** Being recited: tinted like a playing ayah. */
+    highlighted: Boolean = false,
 ) {
     val style = quranTextStyle(fontSizeSp)
+    val tint = if (highlighted) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) else Color.Transparent
     Text(
         text = BASMALA,
         style = style.copy(textAlign = TextAlign.Center),
@@ -306,6 +295,7 @@ fun BasmalaRow(
         softWrap = false,
         modifier = modifier
             .fillMaxWidth()
+            .background(tint)
             .padding(start = Spacing.screen, end = Spacing.screen, bottom = with(LocalDensity.current) { (style.fontSize * 2).toDp() })
             .semantics { contentDescription = BASMALA_PLAIN },
     )
@@ -357,14 +347,37 @@ fun PageDivider(
             Text(
                 text = juzLabel,
                 style = QintarType.Label,
-                color = colors.onPrimaryContainer,
+                // The colour of the other part markers, not of the buttons (owner, 2026-11-28).
+                color = colors.onSurfaceVariant,
                 modifier = Modifier
                     .clip(QintarShapes.Pill)
-                    .background(colors.primaryContainer)
+                    .background(colors.surfaceContainerHigh)
                     .padding(horizontal = Spacing.lg, vertical = Spacing.xs)
                     .semantics { heading() },
             )
         }
+    }
+}
+
+/**
+ * Where a juz, hizb or quarter of a hizb begins in the middle of a page: a small centred pill before
+ * its first ayah. A juz start looks like the others.
+ */
+@Composable
+fun PartMarker(text: String, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Box(modifier.fillMaxWidth().padding(vertical = Spacing.sm), contentAlignment = Alignment.Center) {
+        Text(
+            text = text,
+            style = QintarType.Label,
+            // A juz in the colour of the hizb and quarter markers, not of the buttons (owner, 2026-11-28).
+            color = colors.onSurfaceVariant,
+            modifier = Modifier
+                .clip(QintarShapes.Pill)
+                .background(colors.surfaceContainerHigh)
+                .padding(horizontal = Spacing.lg, vertical = Spacing.xs)
+                .semantics { heading() },
+        )
     }
 }
 
@@ -486,9 +499,9 @@ private fun ReaderComponentsPreview() {
                 PositionBar("Page 200 of 604 · 33%", {}, Modifier.padding(Spacing.screen), secondary = "Juz 10")
                 SurahHeader("Al-Anfal", subtitle = "75 ayahs · Medinan")
                 BasmalaRow()
-                AyahRow(BASMALA + " " + Numerals.ayahEndMarker(1), "8:1", AyahCheckState.Unread, {})
+                AyahRow(BASMALA + " " + Numerals.ayahEndMarker(1), AyahCheckState.Unread, {})
                 Hairline(Modifier.padding(horizontal = Spacing.screen))
-                AyahRow(BASMALA + " " + Numerals.ayahEndMarker(2), "8:2", AyahCheckState.ReadToday, {}, readCount = 2, starred = true)
+                AyahRow(BASMALA + " " + Numerals.ayahEndMarker(2), AyahCheckState.ReadToday, {}, readCount = 2)
                 PageDivider("Page 201 · Juz 10 · Hizb 19", actionLabel = "Mark page 200 read", onAction = {})
                 MiniPlayer("Al-Anfal 2 · Alafasy", true, "1×", {}, {}, {}, Modifier.padding(Spacing.screen))
             }
@@ -503,7 +516,7 @@ private fun ReaderComponentsDarkRtlPreview() {
         Surface(color = MaterialTheme.colorScheme.background) {
             Column {
                 SurahHeader("انفال", subtitle = "۷۵ آیه · مدنی")
-                AyahRow(BASMALA + " " + Numerals.ayahEndMarker(3), "۸:۳", AyahCheckState.CoveredEarlier, {}, playing = true)
+                AyahRow(BASMALA + " " + Numerals.ayahEndMarker(3), AyahCheckState.CoveredEarlier, {}, playing = true)
             }
         }
     }

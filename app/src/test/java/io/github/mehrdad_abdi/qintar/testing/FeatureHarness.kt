@@ -1,5 +1,7 @@
 package io.github.mehrdad_abdi.qintar.testing
 
+import io.github.mehrdad_abdi.qintar.feature.bookmarks.ArrangeViewModel
+import io.github.mehrdad_abdi.qintar.ui.navigation.ArrangeRoute
 import io.github.mehrdad_abdi.qintar.domain.model.AyahId
 import io.github.mehrdad_abdi.qintar.domain.port.QuranTextSource
 import io.github.mehrdad_abdi.qintar.domain.testing.DomainFixture
@@ -91,6 +93,7 @@ fun DomainFixture.readerViewModel(
     text: QuranTextSource = this.text,
     player: PlayerController = FakePlayerController(),
     downloads: AudioDownloads = FakeAudioDownloads(),
+    log: io.github.mehrdad_abdi.qintar.domain.port.ReadLogStore = this.log,
 ) = ReaderViewModel(
     route = route,
     index = { index },
@@ -212,8 +215,9 @@ fun DomainFixture.todayViewModel(
 fun DomainFixture.readViewModel(io: CoroutineDispatcher, random: Random = Random(7)) = ReadViewModel(
     index = { index },
     prefs = prefs,
-    revisit = { revisit },
+    log = log,
     khatmProgress = { khatmProgress },
+    clock = clock,
     io = io,
     random = random,
 )
@@ -239,15 +243,17 @@ fun DomainFixture.khatmDetailViewModel(id: Long, io: CoroutineDispatcher) = Khat
     io = io,
 )
 
-fun DomainFixture.bookmarksViewModel(io: CoroutineDispatcher, ticks: Flow<Unit> = emptyFlow()) = BookmarksViewModel(
+fun DomainFixture.bookmarksViewModel(
+    io: CoroutineDispatcher,
+    text: QuranTextSource = this.text,
+) = BookmarksViewModel(
     index = { index },
     availability = availability,
     library = library,
     tracker = tracker,
+    text = text,
     prefs = prefs,
-    clock = clock,
     io = io,
-    ticks = ticks,
 )
 
 fun DomainFixture.bookmarkEditorViewModel(
@@ -301,7 +307,8 @@ fun DomainFixture.dayDetailViewModel(isoDate: String, io: CoroutineDispatcher) =
 
 fun DomainFixture.insightsViewModel(io: CoroutineDispatcher, systemFirstDay: DayOfWeek = DayOfWeek.SATURDAY) = InsightsViewModel(
     index = { index },
-    revisit = { revisit },
+    availability = availability,
+    log = log,
     totals = totals,
     prefs = prefs,
     clock = clock,
@@ -376,3 +383,13 @@ fun DomainFixture.migrationNoticeViewModel(migration: LegacyMigration = FakeLega
     MigrationNoticeViewModel(prefs = prefs, migration = migration, reports = reports)
 
 fun DomainFixture.onboardingViewModel() = OnboardingViewModel(prefs = prefs)
+
+fun DomainFixture.arrangeViewModel(route: ArrangeRoute, io: CoroutineDispatcher) =
+    ArrangeViewModel(
+        route = route,
+        index = { index },
+        availability = availability,
+        library = library,
+        prefs = prefs,
+        io = io,
+    )

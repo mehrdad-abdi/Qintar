@@ -6,13 +6,10 @@
     <string name="read_tab_juz">الجزء</string>
     <string name="read_tab_page">الصفحة</string>
     <string name="read_goto_label">الانتقال إلى…</string>
-    <string name="read_goto_hint">٢:٢٥٥، p300، j12</string>
+    <string name="read_goto_hint">٢:٢٥٥، ٣٦، يس ١٢، ص٣٠٠، ج١٢</string>
     <string name="read_goto_action">انتقال</string>
-    <string name="read_goto_surah_label">رقم الآية وحده يخص</string>
-    <string name="read_goto_surah_none">لم تُختر سورة</string>
     <string name="goto_error_empty">اكتب موضعًا للانتقال إليه.</string>
-    <string name="goto_error_unrecognized">جرّب ٢:٢٥٥ أو p300 أو j12.</string>
-    <string name="goto_error_needs_surah">اختر سورة أولًا، أو اكتب سورة:آية.</string>
+    <string name="goto_error_unrecognized">جرّب ٢:٢٥٥ أو س٣٦ أو ص٣٠٠ أو ج١٢ (أو s36، p300، j12).</string>
     <string name="goto_error_surah">عدد السور ١١٤ سورة.</string>
     <string name="goto_error_ayah">ليس في هذه السورة آية بهذا الرقم.</string>
     <string name="goto_error_page">الصفحات من ١ إلى ٦٠٤.</string>
@@ -26,21 +23,20 @@
     <string name="read_filter_label">تصفية السور</string>
     <string name="read_no_match">لا توجد سورة مطابقة.</string>
     <string name="juz_starts_at">تبدأ من %1$s</string>
-    <string name="surah_coverage_description">قُرئ %1$s من السورة</string>
+    <string name="surah_coverage_description">قُرئ %1$s من السورة اليوم</string>
 
     <string name="khatm_list_title">الختمات</string>
     <string name="khatm_section_active">قيد القراءة</string>
     <string name="khatm_section_completed">مكتملة</string>
     <string name="khatm_none_message">لا توجد ختمة قيد القراءة. ابدأ واحدة لتحفظ موضعك في القرآن.</string>
     <string name="khatm_goal_pages_per_day">%1$s صفحات في اليوم</string>
-    <string name="khatm_no_goal">بلا هدف يومي</string>
     <string name="khatm_completed_row">اكتملت %1$s · %2$s يومًا</string>
     <string name="khatm_default_name_n">ختمة %1$s</string>
     <string name="khatm_new_title">ختمة جديدة</string>
     <string name="khatm_name_label">الاسم</string>
     <string name="khatm_name_required">أعطِ الختمة اسمًا.</string>
     <string name="khatm_start_from_label">البدء من (اختياري)</string>
-    <string name="khatm_start_from_hint">من البداية، أو ٢:٢٥٥، p300، j12</string>
+    <string name="khatm_start_from_hint">من البداية، أو ٢:٢٥٥، يس ١٢، p300</string>
     <string name="khatm_start_from_resolved">تبدأ من %1$s</string>
     <string name="khatm_daily_label">صفحات في اليوم (اختياري)</string>
     <string name="khatm_daily_invalid">اكتب رقمًا أكبر من صفر أو اتركه فارغًا.</string>
@@ -81,8 +77,8 @@
     <string name="reader_jump_juz">الجزء</string>
     <string name="reader_jump_resume">موضع المتابعة</string>
     <string name="reader_first_unread_chip">أول غير مقروء</string>
-    <string name="reader_mark_page">تعليم الصفحة %1$s كمقروءة</string>
-    <string name="reader_log_full_reading">تسجيل قراءة كاملة</string>
-    <string name="reader_log_group_reading">تسجيل قراءة كاملة للمجموعة</string>
-    <string name="reader_header_readings">%1$s / %2$s اليوم</string>
+    <string name="reader_mark_page">قرأتُ الصفحة %1$s</string>
+    <string name="goto_help">آية ٢:٢٥٥ · سورة ٣٦ أو اسمها · صفحة ص٣٠٠ · جزء ج١٢ · أو p300، j12</string>
+    <string name="reader_bookmark_position">العلامة %1$s من %2$s</string>
+    <string name="reader_jump_bookmark">الانتقال إلى علامة</string>
 </resources>

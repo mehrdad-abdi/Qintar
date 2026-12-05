@@ -11,8 +11,6 @@
     <!-- Full-screen destinations (titles of the placeholders; feature screens may reuse them) -->
     <string name="screen_reader">Reader</string>
     <string name="screen_khatm_detail">Khatm</string>
-    <string name="screen_bookmark_editor">Bookmark</string>
-    <string name="screen_group_editor">Group</string>
     <string name="screen_day_detail">Day</string>
     <string name="screen_settings">Settings</string>
     <string name="screen_onboarding">Welcome</string>
@@ -58,7 +56,6 @@
     <string name="read_state_done">Read today</string>
 
     <!-- Count field and Set count dialog -->
-    <string name="set_count_title">Set count</string>
     <string name="count_field_label">Count</string>
     <string name="count_field_decrease">Decrease</string>
     <string name="count_field_increase">Increase</string>
@@ -71,9 +68,7 @@
     <!-- 1: number of readings -->
     <string name="ayah_state_read_times">read %1$s times today</string>
     <string name="ayah_state_covered_earlier">read on an earlier day</string>
-    <string name="ayah_action_mark_read">Mark read</string>
-    <string name="ayah_action_bookmark">Bookmark</string>
-    <string name="ayah_bookmarked">Bookmarked</string>
+    <string name="ayah_action_mark_read">I read this ayah</string>
     <string name="ayah_action_play">Play</string>
     <string name="ayah_action_pause">Pause</string>
     <string name="ayah_action_more">More actions</string>
@@ -91,7 +86,6 @@
     <string name="khatm_default_name">My khatm</string>
     <string name="khatm_migrated_name">Khatm from the previous version</string>
     <string name="action_undo">Undo</string>
-    <string name="action_remove">Remove</string>
     <string name="action_continue">Continue</string>
     <string name="ayah_name">%1$s %2$s</string>
     <string name="ayah_label">%1$s, ayah %2$s</string>
@@ -103,20 +97,26 @@
     <string name="page_n">Page %1$s</string>
     <string name="juz_n">Juz %1$s</string>
     <string name="page_divider">Page %1$s · Juz %2$s</string>
-    <string name="page_divider_hizb">Page %1$s · Juz %2$s · Hizb %3$s</string>
+    <!-- A hizb or quarter of a hizb that begins with the page (owner, 2026-11-24). -->
+    <string name="page_divider_part">Page %1$s · Juz %2$s · %3$s</string>
+    <string name="part_hizb">Hizb %1$s</string>
+    <string name="part_quarter">¼ Hizb %1$s</string>
+    <string name="part_half">½ Hizb %1$s</string>
+    <string name="part_three_quarters">¾ Hizb %1$s</string>
     <string name="reader_position">Page %1$s of %2$s · %3$s%%</string>
     <string name="sajda_label">Sajdah</string>
-    <string name="ayah_menu_set_count">Set count…</string>
-    <string name="ayah_menu_mark_up_to_here">Mark up to here</string>
+    <string name="ayah_menu_bookmark">Bookmark this ayah</string>
+    <string name="ayah_menu_edit_bookmark">Edit its bookmark</string>
+    <string name="ayah_menu_mark_up_to_here">I read up to here</string>
     <string name="bulk_marked">%1$s ayahs marked</string>
-    <string name="khatm_skip_message">Mark all %1$s ayahs from %2$s to here as read?</string>
-    <string name="khatm_skip_mark_n">Mark %1$s ayahs</string>
+    <string name="khatm_skip_message">Did you read all %1$s ayahs from %2$s to here?</string>
+    <string name="khatm_skip_mark_n">I read %1$s ayahs</string>
     <string name="khatm_skip_only_this">Only this ayah</string>
-    <string name="unstar_confirm_title">Remove this bookmark?</string>
-    <string name="unstar_confirm_message">It has a description, a schedule or a group, and those are removed with it.</string>
+    <string name="khatm_page_skip_only_this">Only page %1$s</string>
     <string name="reader_not_found_title">Nothing to read here</string>
     <string name="reader_not_found_message">This khatm, bookmark or group no longer exists.</string>
     <string name="rank_distance_goal">%1$s to %2$s, your goal</string>
+    <string name="rank_distance_next_goal">%1$s to %2$s (your goal)</string>
     <string name="rank_distance_first">%1$s ayahs to the first rank</string>
     <string name="ring_of_next">of %1$s</string>
     <string name="today_streak_none">No streak yet</string>
@@ -131,12 +131,12 @@
     <string name="today_no_khatm_title">No khatm yet</string>
     <string name="today_no_khatm_message">A khatm keeps your place as you read the Quran from beginning to end.</string>
     <string name="today_start_khatm">Start a khatm</string>
-    <string name="today_available_now">Available now</string>
+    <string name="today_available_now">Bookmarks to read today</string>
     <string name="today_n_left">%1$s left</string>
-    <string name="today_ungrouped">Ungrouped</string>
-    <string name="today_nothing_due">Nothing is due right now.</string>
-    <string name="today_no_routine_title">Nothing scheduled</string>
-    <string name="today_no_routine_message">Give a bookmark or a group a schedule to build a daily routine.</string>
+    <string name="today_show_all">Show all</string>
+    <string name="today_nothing_due">Every bookmark is read today.</string>
+    <string name="today_no_bookmarks_title">No bookmarks yet</string>
+    <string name="today_no_bookmarks_message">Keep the passages you read every day as bookmarks; the ones still to read today appear here.</string>
     <string name="today_open_bookmarks">Open bookmarks</string>
     <string name="today_browse_quran">Browse the Quran</string>
     <plurals name="ayahs_n">
@@ -144,4 +144,17 @@
         <item quantity="other">%1$s ayahs</item>
     </plurals>
     <string name="progress_of">%1$s / %2$s</string>
+    <string name="reader_mark_bookmark">I read it</string>
+    <string name="reader_mark_surah">I finished %1$s</string>
+    <string name="hadith_intro">The seven ranks of Qintar come from this narration about reciting the Quran at night.</string>
+    <string name="hadith_label_ar">Arabic</string>
+    <string name="hadith_label_en">English</string>
+    <string name="hadith_label_fa">Persian</string>
+    <string name="settings_hadith">The hadith of the ranks</string>
+    <string name="settings_hadith_summary">Where the seven ranks come from</string>
+    <!-- The hadith in the app language only (Settings → About). -->
+    <string name="hadith_text_local" translatable="false">@string/hadith_text_en</string>
+    <string name="todays_readings">Today\'s readings</string>
+    <string name="today_refresh">Refresh</string>
+    <string name="day_show_ayahs">Show the ayahs</string>
 </resources>

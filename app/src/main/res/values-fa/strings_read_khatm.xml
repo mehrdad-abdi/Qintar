@@ -6,13 +6,10 @@
     <string name="read_tab_juz">جزء</string>
     <string name="read_tab_page">صفحه</string>
     <string name="read_goto_label">برو به…</string>
-    <string name="read_goto_hint">۲:۲۵۵، p300، j12</string>
+    <string name="read_goto_hint">۲:۲۵۵، ۳۶، یس ۱۲، ص۳۰۰، ج۱۲</string>
     <string name="read_goto_action">برو</string>
-    <string name="read_goto_surah_label">شمارهٔ آیهٔ تنها مربوط به</string>
-    <string name="read_goto_surah_none">سوره‌ای انتخاب نشده</string>
     <string name="goto_error_empty">جایی برای رفتن بنویسید.</string>
-    <string name="goto_error_unrecognized">مثلاً ۲:۲۵۵، p300 یا j12 را امتحان کنید.</string>
-    <string name="goto_error_needs_surah">نخست سوره‌ای انتخاب کنید یا سوره:آیه بنویسید.</string>
+    <string name="goto_error_unrecognized">مثلاً ۲:۲۵۵، س۳۶، ص۳۰۰ یا ج۱۲ (یا s36، p300، j12) را امتحان کنید.</string>
     <string name="goto_error_surah">قرآن ۱۱۴ سوره دارد.</string>
     <string name="goto_error_ayah">این سوره چنین آیه‌ای ندارد.</string>
     <string name="goto_error_page">صفحه‌ها از ۱ تا ۶۰۴ هستند.</string>
@@ -26,21 +23,20 @@
     <string name="read_filter_label">جست‌وجوی سوره</string>
     <string name="read_no_match">سوره‌ای پیدا نشد.</string>
     <string name="juz_starts_at">آغاز از %1$s</string>
-    <string name="surah_coverage_description">%1$s از سوره خوانده شده</string>
+    <string name="surah_coverage_description">%1$s از سوره امروز خوانده شده</string>
 
     <string name="khatm_list_title">ختم‌ها</string>
     <string name="khatm_section_active">در جریان</string>
     <string name="khatm_section_completed">تمام‌شده</string>
     <string name="khatm_none_message">ختمی در جریان نیست. یکی را آغاز کنید تا جایتان در قرآن بماند.</string>
     <string name="khatm_goal_pages_per_day">روزی %1$s صفحه</string>
-    <string name="khatm_no_goal">بدون هدف روزانه</string>
     <string name="khatm_completed_row">پایان %1$s · %2$s روز</string>
     <string name="khatm_default_name_n">ختم %1$s</string>
     <string name="khatm_new_title">ختم تازه</string>
     <string name="khatm_name_label">نام</string>
     <string name="khatm_name_required">برای ختم نامی بگذارید.</string>
     <string name="khatm_start_from_label">آغاز از (اختیاری)</string>
-    <string name="khatm_start_from_hint">از ابتدا، یا ۲:۲۵۵، p300، j12</string>
+    <string name="khatm_start_from_hint">از ابتدا، یا ۲:۲۵۵، یس ۱۲، p300</string>
     <string name="khatm_start_from_resolved">آغاز از %1$s</string>
     <string name="khatm_daily_label">صفحه در روز (اختیاری)</string>
     <string name="khatm_daily_invalid">عددی بزرگ‌تر از صفر بنویسید یا خالی بگذارید.</string>
@@ -81,8 +77,8 @@
     <string name="reader_jump_juz">جزء</string>
     <string name="reader_jump_resume">جای ادامه</string>
     <string name="reader_first_unread_chip">نخستین نخوانده</string>
-    <string name="reader_mark_page">علامت صفحهٔ %1$s به‌عنوان خوانده</string>
-    <string name="reader_log_full_reading">ثبت یک خواندن کامل</string>
-    <string name="reader_log_group_reading">ثبت یک خواندن کامل گروه</string>
-    <string name="reader_header_readings">%1$s / %2$s امروز</string>
+    <string name="reader_mark_page">صفحهٔ %1$s را خواندم</string>
+    <string name="goto_help">آیه ۲:۲۵۵ · سوره ۳۶ یا نامش · صفحه ص۳۰۰ · جزء ج۱۲ · یا p300، j12</string>
+    <string name="reader_bookmark_position">نشان %1$s از %2$s</string>
+    <string name="reader_jump_bookmark">رفتن به یک نشان</string>
 </resources>

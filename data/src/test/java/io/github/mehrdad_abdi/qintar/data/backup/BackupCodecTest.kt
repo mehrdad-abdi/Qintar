@@ -62,17 +62,21 @@ class BackupCodecTest {
         dayStartMinutes = 180,
         weekStart = WeekStart.SUNDAY,
         calendarSystem = CalendarSystem.ISLAMIC,
+        hijriAdjustDays = 2,
         latinNumerals = true,
         reciterId = "ar.minshawi",
         audioQuality = 128,
         playbackSpeed = 1.5f,
         countListened = false,
+        stopBeforeSajda = true,
+        sajdaDhikr = false,
         wifiOnlyDownloads = false,
         reminderEnabled = true,
         reminderTime = LocalTime.of(6, 5),
         streakReminderEnabled = true,
         streakReminderTime = LocalTime.of(22, 30),
         bookmarkSort = BookmarkSort.RECENT,
+        bookmarkGlimpses = true,
     )
 
     private val full = BackupData(

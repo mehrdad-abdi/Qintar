@@ -139,7 +139,7 @@ internal fun InsightsContent(state: InsightsUiState, viewModel: InsightsViewMode
                 )
             }
             if (!state.isNewUser) {
-                RevisitSection(state.revisit, viewModel::onToggleRevisit, onPage = { onNavigate(ReaderRoute.browse(it.value)) })
+                RevisitSection(state.revisit, viewModel::onToggleRevisit, onBookmark = { onNavigate(ReaderRoute.bookmark(it)) })
             }
             Spacer(Modifier.size(Spacing.lg))
         }
@@ -214,16 +214,18 @@ internal fun OverviewSection(state: InsightsUiState, onDay: (LocalDate) -> Unit)
 @Composable
 private fun barUi(bar: InsightsBar, index: Int, period: InsightsPeriod): DayBarUi {
     val locale = LocalConfiguration.current.locales[0]
-    val fmt = { pattern: String -> DateTimeFormatter.ofPattern(pattern, locale).format(bar.start) }
-    val label = localizeDigits(
-        when (period) {
-            InsightsPeriod.WEEK -> fmt("EEE")
-            InsightsPeriod.MONTH -> if (index % 5 == 0) bar.start.dayOfMonth.toString() else ""
-            InsightsPeriod.YEAR -> fmt("MMM")
-            InsightsPeriod.ALL -> if (index % 3 == 0) fmt("MMM") else ""
-        },
-    )
-    val name = localizeDigits(if (bar.monthly) fmt("MMMM yyyy") else fmt("EEEE d MMMM"))
+    val month = io.github.mehrdad_abdi.qintar.ui.common.LocalCalendarDates.current.monthOf(bar.start)
+    val label = when (period) {
+        InsightsPeriod.WEEK -> bar.start.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
+        InsightsPeriod.MONTH -> if (index % 5 == 0) io.github.mehrdad_abdi.qintar.ui.common.dayOfMonthText(bar.start) else ""
+        InsightsPeriod.YEAR -> io.github.mehrdad_abdi.qintar.ui.common.monthName(month.month, short = true)
+        InsightsPeriod.ALL -> if (index % 3 == 0) io.github.mehrdad_abdi.qintar.ui.common.monthName(month.month, short = true) else ""
+    }
+    val name = if (bar.monthly) {
+        io.github.mehrdad_abdi.qintar.ui.common.monthTitle(month)
+    } else {
+        io.github.mehrdad_abdi.qintar.ui.common.calendarDate(bar.start, weekday = true, year = false)
+    }
     val description = if (bar.rank.number > 0) {
         stringResource(R.string.insights_bar_description_rank, name, formatNumber(bar.count), rankName(bar.rank.number))
     } else {
@@ -234,8 +236,7 @@ private fun barUi(bar: InsightsBar, index: Int, period: InsightsPeriod): DayBarU
 
 @Composable
 private fun shortDate(day: LocalDate): String {
-    val locale = LocalConfiguration.current.locales[0]
-    return localizeDigits(DateTimeFormatter.ofPattern("d MMM", locale).format(day))
+    return io.github.mehrdad_abdi.qintar.ui.common.calendarDate(day, year = false, shortMonth = true)
 }
 
 @Composable
@@ -336,11 +337,11 @@ internal fun CalendarSection(
 ) {
     val colors = MaterialTheme.colorScheme
     val locale = LocalConfiguration.current.locales[0]
-    val title = localizeDigits(DateTimeFormatter.ofPattern("LLLL yyyy", locale).format(calendar.month))
+    val title = io.github.mehrdad_abdi.qintar.ui.common.monthTitle(calendar.month)
     val days = calendar.days.map { day ->
-        val name = localizeDigits(DateTimeFormatter.ofPattern("d MMMM", locale).format(day.date))
+        val name = io.github.mehrdad_abdi.qintar.ui.common.calendarDate(day.date, year = false)
         MonthDayUi(
-            dayLabel = formatNumber(day.date.dayOfMonth),
+            dayLabel = io.github.mehrdad_abdi.qintar.ui.common.dayOfMonthText(day.date),
             rank = day.rank.number,
             count = day.total,
             isToday = day.isToday,
@@ -392,31 +393,20 @@ private fun weekdayLabel(day: DayOfWeek, locale: Locale): String = day.getDispla
 internal fun RevisitSection(
     revisit: RevisitState,
     onToggle: () -> Unit,
-    onPage: (io.github.mehrdad_abdi.qintar.domain.model.AyahId) -> Unit,
+    onBookmark: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (revisit.items.isEmpty()) return
     Column(modifier.testTag(INSIGHTS_REVISIT_TAG), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         SectionHeader(stringResource(R.string.insights_revisit_title))
-        if (revisit.readLongAgo.isNotEmpty()) {
-            Text(stringResource(R.string.insights_revisit_long_ago), style = QintarType.Label, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            QCard(Modifier.fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = Spacing.card)) {
-                revisit.readLongAgo.forEachIndexed { i, item ->
-                    if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    RevisitRow(item, onPage)
-                }
+        Text(stringResource(R.string.insights_revisit_bookmarks), style = QintarType.Label, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        QCard(Modifier.fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = Spacing.card)) {
+            revisit.items.forEachIndexed { i, item ->
+                if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                RevisitRow(item, onBookmark)
             }
         }
-        if (revisit.notReadYet.isNotEmpty()) {
-            Text(stringResource(R.string.insights_revisit_not_yet), style = QintarType.Label, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            QCard(Modifier.fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = Spacing.card)) {
-                revisit.notReadYet.forEachIndexed { i, item ->
-                    if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    RevisitRow(item, onPage)
-                }
-            }
-        }
-        val more = revisit.readLongAgoTotal > revisit.readLongAgo.size || revisit.notReadYetTotal > revisit.notReadYet.size
-        if (more || revisit.expanded) {
+        if (revisit.total > revisit.items.size || revisit.expanded) {
             TextButton(onClick = onToggle, modifier = Modifier.heightIn(min = Sizes.touchTarget)) {
                 Text(
                     stringResource(if (revisit.expanded) R.string.insights_show_less else R.string.insights_show_more),
@@ -428,28 +418,21 @@ internal fun RevisitSection(
 }
 
 @Composable
-private fun RevisitRow(item: RevisitItem, onPage: (io.github.mehrdad_abdi.qintar.domain.model.AyahId) -> Unit) {
+private fun RevisitRow(item: RevisitItem, onBookmark: (Long) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val names = item.surahs.map { surahName(it) }.joinToString(" · ")
-    val detail = when {
-        item.neverRead > 0 ->
-            stringResource(R.string.insights_never_read, formatNumber(item.neverRead), formatNumber(item.ayahCount))
-        item.lastRead != null -> stringResource(R.string.insights_last_read, dateText(item.lastRead))
-        else -> ""
-    }
-    val page = stringResource(R.string.page_n, formatNumber(item.page))
+    val lastRead = item.lastRead
+    val detail = if (lastRead == null) stringResource(R.string.insights_bookmark_never_read) else stringResource(R.string.insights_last_read, dateText(lastRead))
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = Sizes.touchTarget)
-            .clickable(role = Role.Button) { onPage(item.firstAyah) }
+            .clickable(role = Role.Button) { onBookmark(item.bookmarkId) }
             .padding(vertical = Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
         Column(Modifier.weight(1f)) {
-            Text(page, style = QintarType.BodyStrong, color = colors.onSurface)
-            Text("$names · $detail", style = QintarType.Caption, color = colors.onSurfaceVariant)
+            Text(io.github.mehrdad_abdi.qintar.ui.common.bookmarkTitleText(item.title), style = QintarType.BodyStrong, color = colors.onSurface)
+            Text(detail, style = QintarType.Caption, color = colors.onSurfaceVariant)
         }
     }
 }

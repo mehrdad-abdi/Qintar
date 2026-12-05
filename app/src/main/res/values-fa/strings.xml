@@ -9,8 +9,6 @@
 
     <string name="screen_reader">قرائت</string>
     <string name="screen_khatm_detail">ختم</string>
-    <string name="screen_bookmark_editor">نشان</string>
-    <string name="screen_group_editor">گروه</string>
     <string name="screen_day_detail">روز</string>
     <string name="screen_settings">تنظیمات</string>
     <string name="screen_onboarding">خوش آمدید</string>
@@ -47,8 +45,6 @@
     <string name="read_state_not_read">امروز خوانده نشده</string>
     <string name="read_state_partial">بخشی امروز خوانده شده</string>
     <string name="read_state_done">امروز خوانده شد</string>
-
-    <string name="set_count_title">تنظیم تعداد</string>
     <string name="count_field_label">تعداد</string>
     <string name="count_field_decrease">کم کردن</string>
     <string name="count_field_increase">زیاد کردن</string>
@@ -58,9 +54,7 @@
     <string name="ayah_state_read_today">امروز خوانده شده</string>
     <string name="ayah_state_read_times">امروز %1$s بار خوانده شده</string>
     <string name="ayah_state_covered_earlier">در روزهای پیش خوانده شده</string>
-    <string name="ayah_action_mark_read">علامت خوانده‌شده</string>
-    <string name="ayah_action_bookmark">نشان کردن</string>
-    <string name="ayah_bookmarked">نشان شده</string>
+    <string name="ayah_action_mark_read">این آیه را خواندم</string>
     <string name="ayah_action_play">پخش</string>
     <string name="ayah_action_pause">مکث</string>
     <string name="ayah_action_more">کارهای بیشتر</string>
@@ -76,7 +70,6 @@
     <string name="khatm_default_name">ختم من</string>
     <string name="khatm_migrated_name">ختم نسخهٔ پیشین</string>
     <string name="action_undo">واگرد</string>
-    <string name="action_remove">حذف</string>
     <string name="action_continue">ادامه</string>
     <string name="ayah_name">%1$s %2$s</string>
     <string name="ayah_label">%1$s، آیهٔ %2$s</string>
@@ -88,20 +81,26 @@
     <string name="page_n">صفحهٔ %1$s</string>
     <string name="juz_n">جزء %1$s</string>
     <string name="page_divider">صفحهٔ %1$s · جزء %2$s</string>
-    <string name="page_divider_hizb">صفحهٔ %1$s · جزء %2$s · حزب %3$s</string>
+    <!-- A hizb or quarter of a hizb that begins with the page (owner, 2026-11-24). -->
+    <string name="page_divider_part">صفحهٔ %1$s · جزء %2$s · %3$s</string>
+    <string name="part_hizb">حزب %1$s</string>
+    <string name="part_quarter">ربع حزب %1$s</string>
+    <string name="part_half">نیم حزب %1$s</string>
+    <string name="part_three_quarters">سه‌ربع حزب %1$s</string>
     <string name="reader_position">صفحهٔ %1$s از %2$s · %3$s٪</string>
     <string name="sajda_label">سجده</string>
-    <string name="ayah_menu_set_count">تعیین تعداد…</string>
-    <string name="ayah_menu_mark_up_to_here">علامت‌زدن تا اینجا</string>
+    <string name="ayah_menu_bookmark">نشان کردن این آیه</string>
+    <string name="ayah_menu_edit_bookmark">ویرایش نشانش</string>
+    <string name="ayah_menu_mark_up_to_here">تا این‌جا خواندم</string>
     <string name="bulk_marked">%1$s آیه علامت خورد</string>
-    <string name="khatm_skip_message">همهٔ %1$s آیه از %2$s تا اینجا خوانده‌شده علامت بخورد؟</string>
-    <string name="khatm_skip_mark_n">علامت‌زدن %1$s آیه</string>
+    <string name="khatm_skip_message">همهٔ %1$s آیه از %2$s تا این‌جا را خوانده‌اید؟</string>
+    <string name="khatm_skip_mark_n">%1$s آیه را خواندم</string>
     <string name="khatm_skip_only_this">فقط همین آیه</string>
-    <string name="unstar_confirm_title">این نشانک حذف شود؟</string>
-    <string name="unstar_confirm_message">این نشانک توضیح، برنامه یا گروه دارد و آن‌ها هم با آن حذف می‌شوند.</string>
+    <string name="khatm_page_skip_only_this">فقط صفحهٔ %1$s</string>
     <string name="reader_not_found_title">چیزی برای خواندن اینجا نیست</string>
     <string name="reader_not_found_message">این ختم، نشانک یا گروه دیگر وجود ندارد.</string>
     <string name="rank_distance_goal">%1$s تا %2$s، هدف شما</string>
+    <string name="rank_distance_next_goal">%1$s تا %2$s (هدف شما)</string>
     <string name="rank_distance_first">%1$s آیه تا نخستین مرتبه</string>
     <string name="ring_of_next">از %1$s</string>
     <string name="today_streak_none">هنوز پیوستگی‌ای نیست</string>
@@ -116,12 +115,12 @@
     <string name="today_no_khatm_title">هنوز ختمی ندارید</string>
     <string name="today_no_khatm_message">ختم جای شما را هنگام خواندن قرآن از آغاز تا پایان نگه می‌دارد.</string>
     <string name="today_start_khatm">شروع ختم</string>
-    <string name="today_available_now">اکنون در دسترس</string>
+    <string name="today_available_now">نشان‌های امروز</string>
     <string name="today_n_left">%1$s مانده</string>
-    <string name="today_ungrouped">بدون گروه</string>
-    <string name="today_nothing_due">اکنون چیزی در نوبت نیست.</string>
-    <string name="today_no_routine_title">برنامه‌ای تنظیم نشده</string>
-    <string name="today_no_routine_message">به یک نشانک یا گروه برنامه بدهید تا روال روزانه بسازید.</string>
+    <string name="today_show_all">نمایش همه</string>
+    <string name="today_nothing_due">همهٔ نشان‌ها امروز خوانده شده‌اند.</string>
+    <string name="today_no_bookmarks_title">هنوز نشانی ندارید</string>
+    <string name="today_no_bookmarks_message">بخش‌هایی را که هر روز می‌خوانید نشان کنید؛ آن‌هایی که امروز مانده‌اند اینجا می‌آیند.</string>
     <string name="today_open_bookmarks">بازکردن نشانک‌ها</string>
     <string name="today_browse_quran">مرور قرآن</string>
     <plurals name="ayahs_n">
@@ -129,4 +128,16 @@
         <item quantity="other">%1$s آیه</item>
     </plurals>
     <string name="progress_of">%1$s / %2$s</string>
+    <string name="reader_mark_bookmark">خواندم</string>
+    <string name="reader_mark_surah">سورهٔ %1$s را خواندم</string>
+    <string name="hadith_intro">هفت رتبهٔ قنطار از این روایت دربارهٔ تلاوت قرآن در شب گرفته شده است.</string>
+    <string name="hadith_label_ar">عربی</string>
+    <string name="hadith_label_en">انگلیسی</string>
+    <string name="hadith_label_fa">فارسی</string>
+    <string name="settings_hadith">حدیث رتبه‌ها</string>
+    <string name="settings_hadith_summary">هفت رتبه از کجا آمده‌اند</string>
+    <string name="hadith_text_local" translatable="false">@string/hadith_text_fa</string>
+    <string name="todays_readings">خوانده‌های امروز</string>
+    <string name="today_refresh">به‌روزرسانی</string>
+    <string name="day_show_ayahs">نمایش آیه‌ها</string>
 </resources>

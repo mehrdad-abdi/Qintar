@@ -54,7 +54,7 @@ class TodayViewModelTest {
         assertFalse(state.streak.atRisk)
         assertNull("start a khatm", state.khatm)
         assertTrue(state.now.isEmpty())
-        assertFalse("give a bookmark a schedule", state.hasRoutine)
+        assertFalse("no bookmarks yet", state.hasBookmarks)
     }
 
     @Test
@@ -124,6 +124,28 @@ class TodayViewModelTest {
         read(1)
         assertEquals(3, vm.state.value.streak.current)
         assertFalse(vm.state.value.streak.atRisk)
+    }
+
+    /**
+     * Notes item 41 (owner, 2026-11-26): left in the background overnight, Today still showed
+     * yesterday in the morning. On a phone the boundary wait does not run while it sleeps, so the
+     * day only moves when something asks the clock again: a tap on the date or the count.
+     */
+    @Test
+    fun `after the phone slept past the day start, a tap on the date shows the new day`() = runTest {
+        val vm = today()
+        read(12)
+        main.advanceTimeBy(3_000)
+        app.clock.asleep = true
+
+        app.clock.advanceDays(1)
+        assertEquals("the phone slept: nothing told Today", LocalDate.of(2026, 11, 15), vm.state.value.day)
+
+        vm.onRefreshDay()
+        main.advanceTimeBy(3_000)
+
+        assertEquals(LocalDate.of(2026, 11, 16), vm.state.value.day)
+        assertEquals(0, vm.state.value.rank.count)
     }
 
     @Test
@@ -215,39 +237,25 @@ class TodayViewModelTest {
     // ---- Available now ---------------------------------------------------------------------------
 
     @Test
-    fun `scheduled bookmarks that are due and not done are listed under their group`() = runTest {
-        val morning = app.library.createGroup("Morning", schedule = Schedule.daily(TimeWindow(LocalTime.of(8, 0), LocalTime.of(12, 0))))
+    fun `bookmarks not read today are listed under their group, schedule or not`() = runTest {
+        // Schedules are hidden (owner, 2026-11-22): Today lists what is left to read today.
+        val morning = app.library.createGroup("Morning", schedule = Schedule.daily(TimeWindow(LocalTime.of(18, 0), LocalTime.of(20, 0))))
         val kursi = app.library.create(BookmarkDrafts.ayah(app.ayah(2, 255)).copy(groupId = morning.id))
-        val kahf = app.library.create(BookmarkDrafts.surah(18, app.index).copy(schedule = Schedule.daily()))
-        app.library.create(BookmarkDrafts.surah(36, app.index))
+        val kahf = app.library.create(BookmarkDrafts.surah(18, app.index))
+        val yasin = app.library.create(BookmarkDrafts.surah(36, app.index))
         val vm = today()
         val state = vm.state.value
 
-        assertTrue(state.hasRoutine)
-        assertEquals(2, state.remainingNow)
+        assertTrue(state.hasBookmarks)
+        assertEquals(3, state.remainingNow)
         assertEquals(listOf("Morning", null), state.now.map { it.group?.group?.name })
         assertEquals(listOf(kursi.id), state.now[0].items.map { it.state.bookmark.id })
-        assertEquals(listOf(kahf.id), state.now[1].items.map { it.state.bookmark.id })
-        assertTrue(state.now[1].items.single().title is BookmarkTitle.Surah)
+        assertEquals(listOf(kahf.id, yasin.id), state.now[1].items.map { it.state.bookmark.id })
+        assertTrue(state.now[1].items.first().title is BookmarkTitle.Surah)
 
         app.tracker.mark(app.ayah(2, 255), ReadContext.Bookmark(kursi.id), ReadMethod.TAP)
 
-        assertEquals("a bookmark that is done leaves the list", 1, vm.state.value.remainingNow)
-        assertEquals(listOf(kahf.id), vm.state.value.now.flatMap { it.items }.map { it.state.bookmark.id })
-    }
-
-    @Test
-    fun `a window that opens later appears when its time comes`() = runTest {
-        val evening = Schedule.daily(TimeWindow(LocalTime.of(18, 0), LocalTime.of(22, 0)))
-        app.library.create(BookmarkDrafts.surah(67, app.index).copy(schedule = evening))
-        val vm = today()
-
-        assertTrue("09:00: not yet", vm.state.value.now.isEmpty())
-        assertTrue("but there is a routine, so no 'nothing scheduled'", vm.state.value.hasRoutine)
-
-        app.clock.setTime(18, 30)
-        ticks.emit(Unit)
-
-        assertEquals(1, vm.state.value.remainingNow)
+        assertEquals("a bookmark read today leaves the list", 2, vm.state.value.remainingNow)
+        assertEquals(listOf(kahf.id, yasin.id), vm.state.value.now.flatMap { it.items }.map { it.state.bookmark.id })
     }
 }

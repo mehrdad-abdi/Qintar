@@ -54,24 +54,40 @@ class EditorViewModelsTest {
     }
 
     @Test
-    fun `a range within a surah and across surahs`() = runTest {
+    fun `a range is one surah and two ayahs`() = runTest {
         val within = newEditor()
         within.onKind(BookmarkKind.RANGE)
         within.onSurah(18)
         within.onAyahText("1")
-        within.onToSurah(18)
         within.onToAyahText("10")
+        assertEquals("choosing the surah sets both ends", 18, within.state.value.toSurah)
         assertEquals(AyahRange(app.ayah(18, 1), app.ayah(18, 10)), saved(within).range)
+        assertTrue("Juz is not offered", BookmarkKind.JUZ !in within.state.value.kinds)
+    }
 
-        val across = newEditor()
-        across.onKind(BookmarkKind.RANGE)
-        across.onSurah(2)
-        across.onAyahText("285")
-        across.onToSurah(3)
-        across.onToAyahText("5")
-        val b = saved(across)
-        assertEquals(AyahRange(app.ayah(2, 285), app.ayah(3, 5)), b.range)
-        assertEquals(BookmarkKind.RANGE, b.kind)
+    @Test
+    fun `the preview of a surah starts with the Bismillah, except at-Tawba`() = runTest {
+        val vm = newEditor()
+        vm.onKind(BookmarkKind.SURAH)
+        vm.onSurah(112)
+        assertTrue(vm.state.value.preview.ayahs.first().basmala)
+        vm.onSurah(9)
+        assertFalse(vm.state.value.preview.ayahs.first().basmala)
+        vm.onSurah(1)
+        assertFalse("al-Fatiha's ayah 1 is the Bismillah", vm.state.value.preview.ayahs.first().basmala)
+    }
+
+    @Test
+    fun `the preview ends with the last ayah of a long range`() = runTest {
+        val vm = newEditor()
+        vm.onKind(BookmarkKind.RANGE)
+        vm.onSurah(2)
+        vm.onAyahText("1")
+        vm.onToAyahText("100")
+        val preview = vm.state.value.preview
+        assertEquals(BookmarkEditorViewModel.PREVIEW_AYAHS, preview.ayahs.size)
+        assertEquals(app.ayah(2, 100), preview.last?.id)
+        assertEquals("between the first ones and the last", 100 - BookmarkEditorViewModel.PREVIEW_AYAHS - 1, preview.more)
     }
 
     @Test
@@ -138,12 +154,8 @@ class EditorViewModelsTest {
         val preview = vm.state.value.preview
         assertEquals(BookmarkEditorViewModel.PREVIEW_AYAHS, preview.ayahs.size)
         assertEquals(app.ayah(2, 1), preview.ayahs.first().id)
-        assertEquals(286 - BookmarkEditorViewModel.PREVIEW_AYAHS, preview.more)
-
-        vm.onKind(BookmarkKind.JUZ)
-        vm.onJuzText("30")
-        assertEquals(app.index.juzRange(30).start, vm.state.value.preview.ayahs.first().id)
-        assertEquals(app.index.juzRange(30).size - BookmarkEditorViewModel.PREVIEW_AYAHS, vm.state.value.preview.more)
+        assertEquals(286 - BookmarkEditorViewModel.PREVIEW_AYAHS - 1, preview.more)
+        assertEquals(app.ayah(2, 286), preview.last?.id)
     }
 
     // ---- validation ----------------------------------------------------------------------------------
@@ -340,6 +352,63 @@ class EditorViewModelsTest {
             io.github.mehrdad_abdi.qintar.domain.model.BookmarkSort.CUSTOM,
         ).map { it.id }
         assertTrue("a bookmark outside the group keeps its place relative to the others", everyone.indexOf(outside.id) in 0..3)
+    }
+
+    @Test
+    fun `only bookmarks without a group are offered to add`() = runTest {
+        // Owner, 2026-11-22: a bookmark is in one group at most; others' bookmarks are not offered.
+        val other = app.library.createGroup("Other")
+        app.library.create(BookmarkDrafts.ayah(app.ayah(1, 1)).copy(groupId = other.id))
+        val loose = app.library.create(BookmarkDrafts.ayah(app.ayah(1, 2)))
+        val vm = app.groupEditorViewModel(GroupEditorRoute(), main.dispatcher)
+        assertEquals(listOf(loose.id), vm.state.value.candidates.map { it.id })
+    }
+
+    @Test
+    fun `a bookmark taken out again goes back to the list, where it was`() = runTest {
+        val ids = (1..4).map { app.library.create(BookmarkDrafts.ayah(app.ayah(1, it))).id }
+        val vm = app.groupEditorViewModel(GroupEditorRoute(), main.dispatcher)
+        assertEquals(ids, vm.state.value.candidates.map { it.id })
+
+        vm.onAdd(ids[1])
+        vm.onAdd(ids[2])
+        assertEquals(listOf(ids[0], ids[3]), vm.state.value.candidates.map { it.id })
+        vm.onRemove(ids[1])
+        assertEquals(listOf(ids[0], ids[1], ids[3]), vm.state.value.candidates.map { it.id })
+        assertEquals(listOf(ids[2]), vm.state.value.members.map { it.id })
+    }
+
+    @Test
+    fun `the bulk box creates one bookmark per line in the new group, after the chosen ones`() = runTest {
+        val loose = app.library.create(BookmarkDrafts.ayah(app.ayah(1, 2)))
+        val vm = app.groupEditorViewModel(GroupEditorRoute(), main.dispatcher)
+        vm.onName("Night")
+        vm.onAdd(loose.id)
+        vm.onBulkText("s67\n2:285-286\n\nص۶۰۴")
+        vm.onSave()
+
+        val group = app.bookmarkStore.groups().single()
+        assertEquals(group.id, vm.state.value.savedId)
+        val members = io.github.mehrdad_abdi.qintar.domain.service.Availability.sorted(
+            app.bookmarkStore.bookmarks().filter { it.groupId == group.id },
+            io.github.mehrdad_abdi.qintar.domain.model.BookmarkSort.CUSTOM,
+        )
+        assertEquals(listOf(loose.range, app.index.surahRange(67), AyahRange(app.ayah(2, 285), app.ayah(2, 286)), app.index.pageRange(604)), members.map { it.range })
+    }
+
+    @Test
+    fun `a line that is not a bookmark is shown by its number and nothing is saved`() = runTest {
+        val vm = app.groupEditorViewModel(GroupEditorRoute(), main.dispatcher)
+        vm.onName("Night")
+        vm.onBulkText("s67\nj12\nhello")
+        vm.onSave()
+        assertNull(vm.state.value.savedId)
+        assertEquals(listOf(2, 3), vm.state.value.bulkProblems)
+        assertTrue(app.bookmarkStore.groups().isEmpty())
+        assertTrue(app.bookmarkStore.bookmarks().isEmpty())
+
+        vm.onBulkText("s67")
+        assertTrue("editing clears the marks", vm.state.value.bulkProblems.isEmpty())
     }
 
     @Test

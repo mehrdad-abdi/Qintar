@@ -33,6 +33,8 @@ import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import io.github.mehrdad_abdi.qintar.domain.model.AyahId
+import androidx.compose.ui.test.onAllNodesWithTag
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -122,16 +124,26 @@ class InsightsScreensTest {
     }
 
     @Test
-    fun `a revisit page opens the reader at that page`() {
+    fun `a revisit bookmark opens it in the reader`() {
         read(yesterday, 1, 7)
+        val bookmark = runBlocking { app.library.create(io.github.mehrdad_abdi.qintar.domain.service.BookmarkDrafts.surah(67, app.index).copy(label = "Mulk")) }
         openInsights()
-        compose.onNodeWithText("Pages not read yet").performScrollTo().assertIsDisplayed()
-        val page2 = app.index.pageRange(2).start
-        compose.onNodeWithText("Page 2").performScrollTo().performClick()
-        assertEquals(listOf<Any>(ReaderRoute.browse(page2.value)), navigated)
+        compose.onNodeWithText("Mulk").performScrollTo().performClick()
+        assertEquals(listOf<Any>(ReaderRoute.bookmark(bookmark.id)), navigated)
     }
 
     // ---- Day detail -------------------------------------------------------------------------------------
+
+    @Test
+    fun `a run opens to its ayahs, and one unwanted ayah is deleted on its own`() {
+        read(yesterday, 1, 5)
+        openDay(yesterday)
+        compose.onNodeWithTag(DAY_RUN_TAG).performScrollTo().performClick()
+        compose.onAllNodesWithTag(DAY_AYAH_DELETE_TAG)[2].performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(4, runBlocking { app.log.allEvents().size })
+        assertTrue(runBlocking { app.log.allEvents() }.none { it.ayahId == AyahId(3) })
+    }
 
     @Test
     fun `day detail shows the total and rank, and deleting a tally can be undone`() {
@@ -148,19 +160,6 @@ class InsightsScreensTest {
         compose.onNodeWithText("Undo").performClick()
         compose.onNodeWithText("Walk").performScrollTo().assertIsDisplayed()
         assertEquals(55, runBlocking { app.totals.total(yesterday) })
-    }
-
-    @Test
-    fun `a run's count can be changed from its row`() {
-        val surah = app.index.surah(112)
-        read(yesterday, app.ayah(112, 1).value, app.ayah(112, 4).value)
-        openDay(yesterday)
-        compose.onNodeWithText("${surah.nameLatin} 1–4").performScrollTo().performClick()
-        compose.onNodeWithText("Set count", substring = true).assertIsDisplayed()
-        compose.onNodeWithContentDescription("Increase").performClick()
-        compose.onNodeWithText("Save").performClick()
-        assertEquals(8, runBlocking { app.totals.total(yesterday) })
-        compose.onNodeWithText("${surah.nameLatin} 1–4 ×2").performScrollTo().assertIsDisplayed()
     }
 
     @Test

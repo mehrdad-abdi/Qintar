@@ -111,7 +111,7 @@ private fun EditorForm(state: BookmarkEditorUiState, vm: BookmarkEditorViewModel
         )
         SectionHeader(stringResource(R.string.bm_kind_label))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            BookmarkKind.entries.forEach { kind ->
+            state.kinds.forEach { kind ->
                 FilterChip(
                     selected = state.kind == kind,
                     onClick = { vm.onKind(kind) },
@@ -127,9 +127,16 @@ private fun EditorForm(state: BookmarkEditorUiState, vm: BookmarkEditorViewModel
                 AyahNumberField(state.ayahText, vm::onAyahText, Modifier.fillMaxWidth(), error = state.errors[EditorField.FROM_AYAH]?.message)
             }
             BookmarkKind.RANGE -> {
-                SurahPicker(state.surahs, state.surah, vm::onSurah, Modifier.fillMaxWidth(), label = stringResource(R.string.bm_range_from))
-                AyahNumberField(state.ayahText, vm::onAyahText, Modifier.fillMaxWidth(), error = state.errors[EditorField.FROM_AYAH]?.message)
-                SurahPicker(state.surahs, state.toSurah, vm::onToSurah, Modifier.fillMaxWidth(), label = stringResource(R.string.bm_range_to))
+                // One surah, two ayahs. A range saved across surahs (older bookmarks) still shows its end surah.
+                SurahPicker(state.surahs, state.surah, vm::onSurah, Modifier.fillMaxWidth())
+                AyahNumberField(
+                    state.ayahText, vm::onAyahText, Modifier.fillMaxWidth(),
+                    label = stringResource(R.string.bm_range_from) + " · " + stringResource(R.string.bm_ayah_number),
+                    error = state.errors[EditorField.FROM_AYAH]?.message,
+                )
+                if (state.toSurah != state.surah) {
+                    SurahPicker(state.surahs, state.toSurah, vm::onToSurah, Modifier.fillMaxWidth(), label = stringResource(R.string.bm_range_to))
+                }
                 AyahNumberField(
                     state.toAyahText, vm::onToAyahText, Modifier.fillMaxWidth(),
                     label = stringResource(R.string.bm_range_to) + " · " + stringResource(R.string.bm_ayah_number),
@@ -183,33 +190,37 @@ private fun EditorForm(state: BookmarkEditorUiState, vm: BookmarkEditorViewModel
             modifier = Modifier.fillMaxWidth(),
         )
 
-        // Repeat target
-        SectionHeader(stringResource(R.string.bm_repeat_label))
-        CountField(state.repeatTarget, vm::onRepeatTarget, min = 1)
-        Text(
-            state.errors[EditorField.REPEAT]?.let { stringResource(it.message) } ?: stringResource(R.string.bm_repeat_help),
-            style = QintarType.Caption,
-            color = if (state.errors.containsKey(EditorField.REPEAT)) colors.error else colors.onSurfaceVariant,
-        )
+        // Repeat target: hidden for now (owner, 2026-11-22); the model keeps it, deprecated.
+        if (SHOW_REPEAT_TARGET) {
+            SectionHeader(stringResource(R.string.bm_repeat_label))
+            CountField(state.repeatTarget, vm::onRepeatTarget, min = 1)
+            Text(
+                state.errors[EditorField.REPEAT]?.let { stringResource(it.message) } ?: stringResource(R.string.bm_repeat_help),
+                style = QintarType.Caption,
+                color = if (state.errors.containsKey(EditorField.REPEAT)) colors.error else colors.onSurfaceVariant,
+            )
+        }
 
         // Group
         if (state.groups.isNotEmpty()) {
             SectionHeader(stringResource(R.string.bm_group_label))
             QCard(Modifier.fillMaxWidth()) {
-                GroupChoiceRow(stringResource(R.string.bm_no_group), state.groupId == null) { vm.onGroup(null) }
+                GroupChoiceRow(stringResource(R.string.bm_ungrouped), state.groupId == null) { vm.onGroup(null) }
                 state.groups.forEach { group -> GroupChoiceRow(group.name, state.groupId == group.id) { vm.onGroup(group.id) } }
             }
         }
 
-        // Schedule
-        SectionHeader(stringResource(R.string.sched_title))
-        val inherited = state.inheritedSchedule
-        val noneLabel = when {
-            state.groupId == null -> stringResource(R.string.sched_none)
-            inherited != null -> stringResource(R.string.sched_inherit_with, scheduleText(inherited))
-            else -> stringResource(R.string.sched_inherit)
+        // Schedule: hidden for now (owner, 2026-11-22), see SHOW_SCHEDULES.
+        if (SHOW_SCHEDULES) {
+            SectionHeader(stringResource(R.string.sched_title))
+            val inherited = state.inheritedSchedule
+            val noneLabel = when {
+                state.groupId == null -> stringResource(R.string.sched_none)
+                inherited != null -> stringResource(R.string.sched_inherit_with, scheduleText(inherited))
+                else -> stringResource(R.string.sched_inherit)
+            }
+            ScheduleEditor(state.schedule, vm::onSchedule, state.weekDays, noneLabel)
         }
-        ScheduleEditor(state.schedule, vm::onSchedule, state.weekDays, noneLabel)
         Spacer(Modifier.height(Spacing.xxl))
     }
 }
@@ -234,11 +245,18 @@ fun PassagePreviewCard(preview: PassagePreview, fontSp: Int, modifier: Modifier 
         Spacer(Modifier.height(Spacing.sm))
         // One flowing paragraph, as in the reader: ayah text, then its end marker.
         preview.ayahs.forEach { ayah ->
-            Text(ayah.text, style = quranTextStyle(fontSp), color = colors.onSurface, modifier = Modifier.fillMaxWidth())
+            if (ayah.basmala) io.github.mehrdad_abdi.qintar.ui.designsystem.BasmalaRow(fontSizeSp = fontSp)
+            Text(io.github.mehrdad_abdi.qintar.ui.designsystem.quranDisplay(ayah.text), style = quranTextStyle(fontSp), color = colors.onSurface, modifier = Modifier.fillMaxWidth())
         }
         if (preview.more > 0) {
             Spacer(Modifier.height(Spacing.xs))
             Text(stringResource(R.string.bm_preview_more, formatNumber(preview.more)), style = QintarType.Label, color = colors.onSurfaceVariant)
+            Spacer(Modifier.height(Spacing.xs))
         }
+        // The end of the passage, after the dots: from where to where.
+        preview.last?.let { Text(io.github.mehrdad_abdi.qintar.ui.designsystem.quranDisplay(it.text), style = quranTextStyle(fontSp), color = colors.onSurface, modifier = Modifier.fillMaxWidth()) }
     }
 }
+
+/** Off while "readings per day" is hidden; `Bookmark.repeatTarget` stays in the model. */
+internal const val SHOW_REPEAT_TARGET = false

@@ -59,17 +59,25 @@ data class UserPrefs(
     val dayStartMinutes: Int = 0,
     val weekStart: WeekStart = WeekStart.SYSTEM,
     val calendarSystem: CalendarSystem = CalendarSystem.GREGORIAN,
+    /** Days the Hijri date is moved (−2…2), for where the month's start is seen a day earlier or later. */
+    val hijriAdjustDays: Int = 0,
     val latinNumerals: Boolean = false,
     val reciterId: String = DEFAULT_RECITER,
     val audioQuality: Int = DEFAULT_AUDIO_QUALITY,
     val playbackSpeed: Float = 1f,
     val countListened: Boolean = true,
+    /** Playback pauses before a sajda ayah until the listener plays it. */
+    val stopBeforeSajda: Boolean = false,
+    /** After a sajda ayah, the sajda dhikr plays and playback waits for the listener. */
+    val sajdaDhikr: Boolean = true,
     val wifiOnlyDownloads: Boolean = true,
     val reminderEnabled: Boolean = false,
     val reminderTime: LocalTime = LocalTime.of(20, 0),
     val streakReminderEnabled: Boolean = false,
     val streakReminderTime: LocalTime = LocalTime.of(21, 0),
     val bookmarkSort: BookmarkSort = BookmarkSort.MUSHAF,
+    /** The Bookmarks list shows a glimpse of each passage's text; off unless chosen (owner, 2026-11-28). */
+    val bookmarkGlimpses: Boolean = false,
     val lastBrowseAyahId: AyahId? = null,
     val onboardingDone: Boolean = false,
     val legacyMigrationState: LegacyMigrationState = LegacyMigrationState.PENDING,

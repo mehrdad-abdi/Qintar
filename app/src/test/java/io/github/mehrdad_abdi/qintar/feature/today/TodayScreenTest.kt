@@ -3,6 +3,7 @@ package io.github.mehrdad_abdi.qintar.feature.today
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -67,6 +68,24 @@ class TodayScreenTest {
         compose.onNodeWithText("No streak yet").performScrollTo().performClick()
 
         assertEquals(listOf(BookmarksRoute, ReadRoute, SettingsRoute, InsightsRoute), navigated)
+    }
+
+    @Test
+    fun `with many unread bookmarks Today lists five and Show all opens Bookmarks`() {
+        runBlocking { for (a in 1..8) app.library.create(io.github.mehrdad_abdi.qintar.domain.service.BookmarkDrafts.ayah(app.ayah(2, a))) }
+        open()
+        compose.onNodeWithText("8 left").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Surah 2 5", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Surah 2 6", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Show all").performScrollTo().performClick()
+        assertEquals(listOf<Any>(BookmarksRoute), navigated)
+    }
+
+    @Test
+    fun `today's readings opens the list of today's readings`() {
+        open()
+        compose.onNodeWithTag(TODAY_READINGS_TAG).performScrollTo().performClick()
+        assertEquals(listOf<Any>(io.github.mehrdad_abdi.qintar.ui.navigation.DayDetailRoute("2026-11-15")), navigated)
     }
 
     @Test

@@ -4,16 +4,22 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.mehrdad_abdi.qintar.di.IoDispatcher
-import io.github.mehrdad_abdi.qintar.domain.model.Batch
-import io.github.mehrdad_abdi.qintar.domain.model.Bookmark
-import io.github.mehrdad_abdi.qintar.domain.model.BookmarkSort
-import io.github.mehrdad_abdi.qintar.domain.model.DomainFailure
+import io.github.mehrdad_abdi.qintar.domain.model.AyahId
+import io.github.mehrdad_abdi.qintar.domain.model.AyahRange
 import io.github.mehrdad_abdi.qintar.domain.model.RangeMode
 import io.github.mehrdad_abdi.qintar.domain.model.ReadContext
+import io.github.mehrdad_abdi.qintar.domain.model.Batch
+import io.github.mehrdad_abdi.qintar.domain.model.Bookmark
+import io.github.mehrdad_abdi.qintar.domain.model.DomainFailure
 import io.github.mehrdad_abdi.qintar.domain.model.ReadMethod
 import io.github.mehrdad_abdi.qintar.domain.port.PrefsStore
+import io.github.mehrdad_abdi.qintar.domain.port.AyahText
+import io.github.mehrdad_abdi.qintar.domain.port.QuranTextSource
+import io.github.mehrdad_abdi.qintar.ui.navigation.ReaderRoute
 import io.github.mehrdad_abdi.qintar.domain.quran.QuranIndex
 import io.github.mehrdad_abdi.qintar.domain.service.Availability
+import io.github.mehrdad_abdi.qintar.domain.service.AyahTextFormatter
+import io.github.mehrdad_abdi.qintar.domain.service.BoardItem
 import io.github.mehrdad_abdi.qintar.domain.service.BookmarkBoard
 import io.github.mehrdad_abdi.qintar.domain.service.BookmarkLibrary
 import io.github.mehrdad_abdi.qintar.domain.service.BookmarkState
@@ -21,16 +27,15 @@ import io.github.mehrdad_abdi.qintar.domain.service.BookmarkTitle
 import io.github.mehrdad_abdi.qintar.domain.service.BookmarkTitles
 import io.github.mehrdad_abdi.qintar.domain.service.GroupState
 import io.github.mehrdad_abdi.qintar.domain.service.ReadingTracker
-import io.github.mehrdad_abdi.qintar.domain.time.DayClock
-import io.github.mehrdad_abdi.qintar.feature.today.TodayViewModel
 import javax.inject.Inject
 import javax.inject.Provider
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -45,22 +50,54 @@ data class GroupItem(val state: GroupState, val items: List<BookmarkItem>) {
     val id: Long get() = state.group.id
 }
 
-/** The bookmarks of the Now view that share a header: a group, or Ungrouped when [group] is null. */
-data class NowSectionItem(val group: GroupItem?, val items: List<BookmarkItem>)
-
 /** A group a bookmark can be moved or copied to. */
 data class GroupChoice(val id: Long, val name: String)
 
-enum class BookmarksView { NOW, GROUPS, ALL }
+/** The list's filter (§5.6): every bookmark, or those not yet read today. */
+enum class BookmarksFilter { ALL, UNREAD }
 
-enum class UndoKind { LOGGED, GROUP_LOGGED, COUNT_SET, DELETED }
+/** An entry of the list's top level: a group, or a bookmark without one (owner, 2026-11-25). */
+sealed interface TopItem {
+    data class OfGroup(val group: GroupItem) : TopItem
+
+    data class Loose(val item: BookmarkItem) : TopItem
+}
+
+/** One row of the Bookmarks list: a group's card or a bookmark's card. No ayahs: they are read in the reader (notes item 47). */
+sealed interface BookmarksRow {
+    val key: String
+
+    /** A group's card. */
+    data class Section(
+        val group: GroupItem,
+        val bookmarkCount: Int,
+        val doneCount: Int,
+        val expanded: Boolean,
+    ) : BookmarksRow {
+        val sectionKey: Long get() = group.id
+        override val key: String get() = "section-$sectionKey"
+    }
+
+    /** A bookmark's card; [inGroup] when it is listed under its group, indented. */
+    data class Entry(val item: BookmarkItem, val inGroup: Boolean) : BookmarksRow {
+        override val key: String get() = "bookmark-${item.id}"
+    }
+}
+
+/**
+ * The Quran text a bookmark's card shows (owner, 2026-11-26): [head] is the start of the passage and
+ * [tail] its last ayahs; [tail] is null when [head] is the whole passage. Each is formatted as the
+ * reader formats it, flowing (no breaks at pause marks). The card shows all of a passage that fits in
+ * three lines, otherwise about a line of the start, "…", and most of a line of the end.
+ */
+data class Glimpse(val head: String, val tail: String?)
+
+enum class UndoKind { GROUP_LOGGED, DELETED }
 
 /** The snackbar with Undo. [id] tells a new notice from the one already shown. */
 data class UndoNotice(val id: Int, val kind: UndoKind, val batch: Batch? = null, val bookmark: Bookmark? = null)
 
 sealed interface BookmarksDialog {
-    data class SetCount(val bookmarkId: Long, val title: BookmarkTitle, val current: Int) : BookmarksDialog
-
     /** Choose the group to move the bookmark to, or to copy it into when [duplicate]. */
     data class PickGroup(val bookmarkId: Long, val duplicate: Boolean, val choices: List<GroupChoice>, val canUngroup: Boolean) : BookmarksDialog
 
@@ -69,95 +106,193 @@ sealed interface BookmarksDialog {
 
 data class BookmarksUiState(
     val loading: Boolean = true,
-    val view: BookmarksView = BookmarksView.NOW,
-    val sort: BookmarkSort = BookmarkSort.MUSHAF,
-    /** Available at this moment and not done, under their group. */
-    val now: List<NowSectionItem> = emptyList(),
-    val laterToday: List<BookmarkItem> = emptyList(),
-    val earlierToday: List<BookmarkItem> = emptyList(),
-    val doneToday: List<BookmarkItem> = emptyList(),
+    val filter: BookmarksFilter = BookmarksFilter.ALL,
     /** Groups in their custom order. */
     val groups: List<GroupItem> = emptyList(),
     val ungrouped: List<BookmarkItem> = emptyList(),
+    /** The list's top level in the chosen order: groups and bookmarks without one. */
+    val top: List<TopItem> = emptyList(),
+    val sort: io.github.mehrdad_abdi.qintar.domain.model.BookmarkSort = io.github.mehrdad_abdi.qintar.domain.model.BookmarkSort.MUSHAF,
+    /** Every bookmark, whatever the filter. */
     val all: List<BookmarkItem> = emptyList(),
+    /** What the list shows, in order. */
+    val rows: List<BookmarksRow> = emptyList(),
+    /** The text of each passage's card, by passage, loaded for the cards on screen. */
+    val glimpses: Map<AyahRange, Glimpse> = emptyMap(),
+    /** The cards show their glimpse: "Show text" in the order menu (owner, 2026-11-28). */
+    val showGlimpses: Boolean = false,
     val notice: UndoNotice? = null,
     val dialog: BookmarksDialog? = null,
 ) {
     val hasBookmarks: Boolean get() = all.isNotEmpty()
+
+    /** The bookmarks the list shows, in its order: what "Read all" opens. */
+    val listed: List<BookmarkItem> get() = rows.flatMap { row ->
+        when (row) {
+            is BookmarksRow.Entry -> listOf(row.item)
+            // A folded group still counts: its bookmarks are part of the list.
+            is BookmarksRow.Section -> if (row.expanded) emptyList() else row.group.items.filter { filter == BookmarksFilter.ALL || !it.state.progress.done }
+        }
+    }
 }
 
 /**
- * The Bookmarks tab (§5.6): the board of [Availability] in three views, and the actions of the ⋯
- * menus. Nothing here locks a bookmark: a time window only decides what is listed first.
+ * The Bookmarks tab (§5.6): one list of groups and bookmarks without a group, in the chosen order.
+ * It is an index (owner, 2026-11-26, notes item 47): reading, counting and playing happen in the
+ * reader, which a bookmark, a group or "Read all" opens. A group folds its bookmarks; each bookmark
+ * shows a glimpse of its text, loaded only for the cards on screen and only from the start and the
+ * end of the passage, so a long or much-repeated bookmark costs no more than a short one (item 43).
  */
 @HiltViewModel
-class BookmarksViewModel(
+class BookmarksViewModel @Inject constructor(
     private val index: Provider<QuranIndex>,
     private val availability: Availability,
     private val library: BookmarkLibrary,
     private val tracker: ReadingTracker,
+    private val text: QuranTextSource,
     private val prefs: PrefsStore,
-    private val clock: DayClock,
-    private val io: CoroutineDispatcher,
-    /** Re-evaluates schedule windows; about once a minute is enough. */
-    private val ticks: Flow<Unit>,
+    @IoDispatcher private val io: CoroutineDispatcher,
 ) : ViewModel() {
-
-    @Inject
-    constructor(
-        index: Provider<QuranIndex>,
-        availability: Availability,
-        library: BookmarkLibrary,
-        tracker: ReadingTracker,
-        prefs: PrefsStore,
-        clock: DayClock,
-        @IoDispatcher io: CoroutineDispatcher,
-    ) : this(index, availability, library, tracker, prefs, clock, io, TodayViewModel.minuteTicker())
 
     private val _state = MutableStateFlow(BookmarksUiState())
     val state: StateFlow<BookmarksUiState> = _state.asStateFlow()
 
     private var board: BookmarkBoard? = null
+    private var quran: QuranIndex? = null
     private var noticeCounter = 0
+
+    /** Sections folded by the user; on open every group is open (owner's decision). */
+    private val collapsedSections = HashSet<Long>()
+
+    /** Under Unread: bookmarks already shown, kept when read until the screen is left. */
+    private val keptUnread = HashSet<Long>()
+
+    private val glimpses = HashMap<AyahRange, Glimpse>()
+    private val loadingGlimpses = HashSet<AyahRange>()
 
     init {
         viewModelScope.launch {
+            prefs.prefs.map { it.bookmarkGlimpses }.distinctUntilChanged().collect { show ->
+                _state.update { it.copy(showGlimpses = show) }
+            }
+        }
+        viewModelScope.launch {
             val index = withContext(io) { index.get() }
-            availability.observe(ticks).collect { board ->
+            quran = index
+            availability.observe().collect { board ->
                 this@BookmarksViewModel.board = board
                 _state.update { board.toUi(index, it) }
+                rebuild()
             }
         }
     }
 
-    fun onView(view: BookmarksView) = _state.update { it.copy(view = view) }
+    // ---- the list ------------------------------------------------------------------------------
 
-    /** The sort mode is a persisted preference; the board re-emits in the new order. */
-    fun onSort(sort: BookmarkSort) {
+    /** The list's order: Quran order, newest first, or as arranged (owner, 2026-11-25). */
+    fun onSort(sort: io.github.mehrdad_abdi.qintar.domain.model.BookmarkSort) {
         viewModelScope.launch { prefs.update { it.copy(bookmarkSort = sort) } }
     }
 
+    /** "Show text": the cards show a glimpse of their passage, or only their title. */
+    fun onShowGlimpses(show: Boolean) {
+        viewModelScope.launch { prefs.update { it.copy(bookmarkGlimpses = show) } }
+    }
+
+    fun onFilter(filter: BookmarksFilter) {
+        keptUnread.clear()
+        _state.update { it.copy(filter = filter) }
+        rebuild()
+    }
+
+    /** The screen was left: bookmarks read meanwhile leave the Unread list. */
+    fun onScreenLeft() {
+        if (keptUnread.isEmpty()) return
+        keptUnread.clear()
+        rebuild()
+    }
+
+    fun onToggleSection(sectionKey: Long) {
+        if (!collapsedSections.remove(sectionKey)) collapsedSections += sectionKey
+        rebuild()
+    }
+
+    /** What the filter lets through, in list order: each group with its bookmarks, or a bookmark alone (null). */
+    private fun visibleSections(state: BookmarksUiState): List<Pair<GroupItem?, List<BookmarkItem>>> {
+        fun pass(item: BookmarkItem): Boolean = when (state.filter) {
+            BookmarksFilter.ALL -> true
+            BookmarksFilter.UNREAD -> (!item.state.progress.done || item.id in keptUnread).also { if (it) keptUnread += item.id }
+        }
+        val sections = state.top.map { top ->
+            when (top) {
+                is TopItem.OfGroup -> top.group to top.group.items.filter(::pass)
+                is TopItem.Loose -> null to listOf(top.item).filter(::pass)
+            }
+        }
+        return when (state.filter) {
+            // Every group is listed, even an empty one.
+            BookmarksFilter.ALL -> sections.filter { (group, items) -> group != null || items.isNotEmpty() }
+            BookmarksFilter.UNREAD -> sections.filter { it.second.isNotEmpty() }
+        }
+    }
+
+    private fun rebuild() {
+        val state = _state.value
+        val rows = ArrayList<BookmarksRow>()
+        for ((group, items) in visibleSections(state)) {
+            if (group != null) {
+                val open = group.id !in collapsedSections
+                rows += BookmarksRow.Section(group, group.items.size, group.items.count { it.state.progress.done }, open)
+                if (!open) continue
+            }
+            for (item in items) rows += BookmarksRow.Entry(item, inGroup = group != null)
+        }
+        _state.update { it.copy(rows = rows) }
+    }
+
+    /** "Read all": the reader on every bookmark the list shows, in its order; under Unread only the unread ones. */
+    fun readAllRoute(): ReaderRoute =
+        ReaderRoute.bookmarks(unreadOnly = _state.value.filter == BookmarksFilter.UNREAD)
+
+    // ---- the text on the cards -------------------------------------------------------------------
+
+    /**
+     * A card came on screen: load its glimpse, once per passage. A passage of up to
+     * [GLIMPSE_WHOLE_AYAHS] ayahs is read whole; of a longer one only the first and the last
+     * [GLIMPSE_AYAHS] ayahs, whatever its length.
+     */
+    fun onGlimpseNeeded(bookmarkId: Long) {
+        val range = itemOf(bookmarkId)?.state?.bookmark?.range ?: return
+        if (range in glimpses || !loadingGlimpses.add(range)) return
+        val index = quran ?: return
+        viewModelScope.launch {
+            val glimpse = runCatching {
+                withContext(io) {
+                    // A short passage is read whole and the card decides whether it fits; a long one by its start.
+                    val headSize = if (range.size <= GLIMPSE_WHOLE_AYAHS) range.size else GLIMPSE_AYAHS
+                    val head = AyahRange(range.start, AyahId(range.start.value + headSize - 1))
+                    fun flowing(list: List<AyahText>) =
+                        list.joinToString(" ") { AyahTextFormatter.format(it.text, index.ref(it.id).ayah, breakAtPauseMarks = false) }
+                    Glimpse(
+                        head = flowing(text.ayahs(head)),
+                        tail = if (head.end == range.end) {
+                            null
+                        } else {
+                            val from = maxOf(head.end.value + 1, range.end.value - GLIMPSE_AYAHS + 1)
+                            flowing(text.ayahs(AyahRange(AyahId(from), range.end)))
+                        },
+                    )
+                }
+            }.getOrNull()
+            loadingGlimpses.remove(range)
+            if (glimpse != null) {
+                glimpses[range] = glimpse
+                _state.update { it.copy(glimpses = HashMap(glimpses)) }
+            }
+        }
+    }
+
     // ---- bookmark actions ----------------------------------------------------------------------
-
-    /** "Log a full reading": one more reading of every ayah of the passage, with one Undo. */
-    fun onLogFullReading(bookmarkId: Long) = act {
-        val bookmark = bookmarkOf(bookmarkId) ?: return@act
-        val batch = tracker.markRange(bookmark.range, ReadContext.Bookmark(bookmark.id), ReadMethod.BULK, RangeMode.ADD)
-        notify(UndoKind.LOGGED, batch = batch)
-    }
-
-    fun onSetCountRequested(bookmarkId: Long) {
-        val item = itemOf(bookmarkId) ?: return
-        _state.update { it.copy(dialog = BookmarksDialog.SetCount(bookmarkId, item.title, item.state.progress.fullReadings)) }
-    }
-
-    /** Every ayah of the passage gets exactly [count] readings today. */
-    fun onSetCount(count: Int) = act {
-        val dialog = takeDialog<BookmarksDialog.SetCount>() ?: return@act
-        val bookmark = bookmarkOf(dialog.bookmarkId) ?: return@act
-        val batch = tracker.setRangeCount(bookmark.range, ReadContext.Bookmark(bookmark.id), clock.today(), count)
-        if (batch != null) notify(UndoKind.COUNT_SET, batch = batch)
-    }
 
     /** Deletes the bookmark; Undo [BookmarkLibrary.restore]s it. Its readings were never touched. */
     fun onDelete(bookmarkId: Long) = act {
@@ -238,26 +373,36 @@ class BookmarksViewModel(
             // The bookmark or group was removed meanwhile; the board shows the truth.
         }
     }
+
+    companion object {
+        /** A passage of at most this many ayahs is read whole for its card (al-Ikhlas, an-Nas…). */
+        const val GLIMPSE_WHOLE_AYAHS = 8
+
+        /**
+         * Of a longer passage, how many ayahs from its start and from its end are read: enough for
+         * two lines of each, however short its ayahs.
+         */
+        const val GLIMPSE_AYAHS = 4
+    }
 }
 
 internal fun BookmarkBoard.toUi(index: QuranIndex, previous: BookmarksUiState): BookmarksUiState {
     val cache = HashMap<Long, BookmarkItem>()
     fun item(state: BookmarkState) = cache.getOrPut(state.bookmark.id) { BookmarkItem(state, BookmarkTitles.of(state.bookmark, index)) }
     fun items(states: List<BookmarkState>) = states.map(::item)
-    fun group(state: GroupState) = GroupItem(state, items(state.bookmarks))
-    val groupItems = groups.map(::group)
+    val groupItems = groups.map { GroupItem(it, items(it.bookmarks)) }
     val byId = groupItems.associateBy { it.id }
     return previous.copy(
         loading = false,
-        sort = sort,
-        now = now.map { section ->
-            NowSectionItem(section.group?.let { byId.getValue(it.group.id) }, items(section.items))
-        },
-        laterToday = items(laterToday),
-        earlierToday = items(earlierToday),
-        doneToday = items(doneToday),
         groups = groupItems,
         ungrouped = items(ungrouped),
         all = items(all),
+        top = this.items.mapNotNull { top ->
+            when (top) {
+                is BoardItem.Group -> byId[top.state.group.id]?.let { TopItem.OfGroup(it) }
+                is BoardItem.Loose -> TopItem.Loose(item(top.state))
+            }
+        },
+        sort = sort,
     )
 }

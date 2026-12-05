@@ -8,8 +8,10 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import io.github.mehrdad_abdi.qintar.domain.model.AyahId
 import io.github.mehrdad_abdi.qintar.domain.model.AyahRange
@@ -68,7 +70,7 @@ class ReaderGapsScreenTest {
         // Scrolled to the top of the list, clear of the floating pill.
         val model = ReaderRowModel.build(listOf(Segment(ReadContext.Browse, AyahRange.ALL)), app.index)
         compose.onNodeWithTag(READER_LIST_TAG).performScrollToIndex(model.rows.indexOfFirst { it is ReaderRow.PageDivider } - 1)
-        compose.onNodeWithText("Mark page $page read").performClick()
+        compose.onNodeWithText("I finished page $page").performClick()
         compose.onNodeWithText("${app.index.pageRange(page).size} ayahs marked").assertIsDisplayed()
         assertEquals(app.index.pageRange(page).size, app.log.events.size)
 
@@ -78,7 +80,25 @@ class ReaderGapsScreenTest {
     }
 
     @Test
-    fun `a bookmark opens under its own header and Log a full reading adds a reading of every ayah`() {
+    fun `a group shows one I read it, after its last bookmark, and it reads the whole group`() {
+        val group = runBlocking {
+            val g = app.library.createGroup("Morning")
+            app.library.create(BookmarkDrafts.surah(113, app.index).copy(label = "Falaq", groupId = g.id))
+            app.library.create(BookmarkDrafts.surah(114, app.index).copy(label = "Nas", groupId = g.id))
+            g
+        }
+        open(ReaderRoute.group(group.id))
+
+        compose.onNodeWithTag(READER_LIST_TAG).performScrollToNode(androidx.compose.ui.test.hasText("I read it"))
+        compose.waitForIdle()
+        compose.onAllNodesWithText("I read it").assertCountEquals(1)
+        compose.onNodeWithText("I read it").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        assertEquals("al-Falaq and an-Nas", 5 + 6, app.log.events.size)
+    }
+
+    @Test
+    fun `a bookmark opens under a header with its title only, and is marked read by I read it at its end`() {
+        // Owner, 2026-11-27: the header's "Log a full reading" repeated the "I read it" at the end.
         val bookmark = runBlocking {
             app.library.create(
                 BookmarkDrafts.surah(112, app.index).copy(label = "Ikhlas", description = "A third of the Quran", repeatTarget = 3),
@@ -86,13 +106,18 @@ class ReaderGapsScreenTest {
         }
         open(ReaderRoute.bookmark(bookmark.id))
 
-        compose.onNodeWithText("A third of the Quran").assertIsDisplayed()
-        compose.onNodeWithContentDescription("0 / 3 today, 0%").assertIsDisplayed()
-        compose.onNodeWithText("Log a full reading").performClick()
+        // Owner, 2026-11-27: the header is the title only; the description is on the Bookmarks list,
+        // and "0 / 1 today" took room for little.
+        compose.onAllNodesWithText("Ikhlas").assertCountEquals(2) // the top bar, and the header
+        compose.onNodeWithText("A third of the Quran").assertDoesNotExist()
+        compose.onNodeWithContentDescription("0 / 3 today, 0%").assertDoesNotExist()
+        compose.onNodeWithText("Log a full reading").assertDoesNotExist()
+        compose.onNodeWithTag(READER_LIST_TAG).performScrollToNode(androidx.compose.ui.test.hasText("I read it"))
+        // Its own click: scrolled to the bottom edge, it sits under the floating pill.
+        compose.onNodeWithText("I read it").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
 
         assertEquals(4, app.log.events.size)
         assertTrue(app.log.events.all { it.context == ReadContext.Bookmark(bookmark.id) })
-        compose.onNodeWithContentDescription("1 / 3 today, 33%").assertIsDisplayed()
         compose.onNodeWithText("4 ayahs marked").assertIsDisplayed()
         compose.onNodeWithText("Undo").performClick()
         compose.waitForIdle()

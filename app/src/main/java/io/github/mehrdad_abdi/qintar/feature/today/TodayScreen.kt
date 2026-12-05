@@ -1,8 +1,11 @@
 package io.github.mehrdad_abdi.qintar.feature.today
 
+import io.github.mehrdad_abdi.qintar.ui.common.MessageHost
+import io.github.mehrdad_abdi.qintar.ui.common.showUndo
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -26,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.EventRepeat
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.Settings
@@ -38,6 +42,8 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import io.github.mehrdad_abdi.qintar.ui.navigation.DayDetailRoute
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -104,6 +110,10 @@ import java.util.Locale
 const val TODAY_CONTENT_TAG = "today-content"
 
 /** Test tag of the "Log reading" button. */
+/** Test tag of the "Today's readings" link. */
+const val TODAY_READINGS_TAG = "today-readings"
+const val TODAY_DATE_TAG = "today-date"
+
 const val TODAY_LOG_TAG = "today-log-reading"
 
 /**
@@ -131,7 +141,7 @@ fun TodayScreen(
     val loggedMessage = logged?.first?.let { stringResource(R.string.log_snack_added_today, ayahCount(it.count)) }
     LaunchedEffect(logged) {
         val (result, logViewModel) = logged ?: return@LaunchedEffect
-        val outcome = snackbar.showSnackbar(loggedMessage.orEmpty(), actionLabel = undoLabel)
+        val outcome = snackbar.showUndo(loggedMessage.orEmpty(), undoLabel)
         if (outcome == SnackbarResult.ActionPerformed) logViewModel.onUndo(result)
         logged = null
     }
@@ -148,15 +158,17 @@ fun TodayScreen(
     ) {
         if (state.loading) return@Column
         val locale = LocalConfiguration.current.locales[0]
+        val refreshLabel = stringResource(R.string.today_refresh)
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = Spacing.screen, end = Spacing.sm, top = Spacing.sm),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                localizeDigits(DateTimeFormatter.ofPattern("EEEE d MMMM", locale).format(state.day)),
+                io.github.mehrdad_abdi.qintar.ui.common.calendarDate(state.day, weekday = true, year = false),
                 style = QintarType.Title,
                 color = colors.onSurface,
-                modifier = Modifier.weight(1f),
+                // A tap re-checks the day: after a night in the background it may be stale (notes item 41).
+                modifier = Modifier.weight(1f).clickable(onClickLabel = refreshLabel, onClick = viewModel::onRefreshDay).testTag(TODAY_DATE_TAG),
             )
             IconButton(onClick = { onNavigate(SettingsRoute) }, modifier = Modifier.size(Sizes.touchTarget)) {
                 Icon(Icons.Outlined.Settings, stringResource(R.string.screen_settings), tint = colors.onSurfaceVariant)
@@ -171,8 +183,16 @@ fun TodayScreen(
                 MigrationNoticeCard(notice)
             }
             Spacer(Modifier.height(Spacing.lg))
-            RankSummary(state)
-            Spacer(Modifier.height(Spacing.xl))
+            Column(
+                Modifier.fillMaxWidth().clickable(onClickLabel = refreshLabel, onClick = viewModel::onRefreshDay),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) { RankSummary(state) }
+            // Every reading of today, where an unwanted one is deleted (owner, 2026-11-22).
+            TextButton(
+                onClick = { onNavigate(DayDetailRoute(state.day.toString())) },
+                modifier = Modifier.heightIn(min = Sizes.touchTarget).testTag(TODAY_READINGS_TAG),
+            ) { Text(stringResource(R.string.todays_readings), style = QintarType.Label) }
+            Spacer(Modifier.height(Spacing.md))
             StreakCard(state, locale, onClick = { onNavigate(InsightsRoute) })
             Spacer(Modifier.height(Spacing.betweenSections))
             KhatmSection(state, onNavigate, viewModel)
@@ -201,7 +221,7 @@ fun TodayScreen(
             Spacer(Modifier.height(Spacing.xl))
         }
     }
-    SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+    MessageHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
     if (logging) {
         val log = logViewModel()
@@ -354,21 +374,15 @@ private fun trailing(item: BookmarkState): String {
 }
 
 @Composable
-private fun window(group: GroupState): String? = group.group.schedule?.window?.let {
-    val format = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
-    localizeDigits("${format.format(it.from)}–${format.format(it.to)}")
-}
-
-@Composable
 private fun NowSection(state: TodayUiState, onNavigate: (Any) -> Unit) {
     val colors = MaterialTheme.colorScheme
     if (state.now.isEmpty()) {
-        if (!state.hasRoutine) {
+        if (!state.hasBookmarks) {
             QCard(Modifier.fillMaxWidth()) {
                 EmptyState(
-                    title = stringResource(R.string.today_no_routine_title),
-                    message = stringResource(R.string.today_no_routine_message),
-                    icon = Icons.Outlined.EventRepeat,
+                    title = stringResource(R.string.today_no_bookmarks_title),
+                    message = stringResource(R.string.today_no_bookmarks_message),
+                    icon = Icons.Outlined.BookmarkBorder,
                     actionLabel = stringResource(R.string.today_open_bookmarks),
                     onAction = { onNavigate(BookmarksRoute) },
                 )
@@ -395,15 +409,7 @@ private fun NowSection(state: TodayUiState, onNavigate: (Any) -> Unit) {
                 GroupHeader(
                     name = group.group.name,
                     state = readState(group.progress.started, group.progress.done),
-                    window = window(group),
                     onRead = { onNavigate(ReaderRoute.group(group.group.id)) },
-                )
-            } else if (state.now.size > 1) {
-                Text(
-                    stringResource(R.string.today_ungrouped),
-                    style = QintarType.BodyStrong,
-                    color = colors.onSurface,
-                    modifier = Modifier.padding(horizontal = Spacing.card, vertical = Spacing.sm),
                 )
             }
             for (item in section.items) {
@@ -414,6 +420,12 @@ private fun NowSection(state: TodayUiState, onNavigate: (Any) -> Unit) {
                     trailing = trailing(item.state),
                     progress = item.state.progress.fraction,
                 )
+            }
+        }
+        if (state.hasMoreNow) {
+            Hairline(Modifier.padding(horizontal = Spacing.card, vertical = Spacing.xs))
+            TextButton(onClick = { onNavigate(BookmarksRoute) }, modifier = Modifier.padding(horizontal = Spacing.sm)) {
+                Text(stringResource(R.string.today_show_all))
             }
         }
     }

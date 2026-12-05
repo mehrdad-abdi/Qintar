@@ -1,5 +1,6 @@
 package io.github.mehrdad_abdi.qintar.feature.settings
 
+import io.github.mehrdad_abdi.qintar.domain.model.CalendarSystem
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -100,12 +101,18 @@ object SettingsTags {
     const val GOAL_NONE = "setting-goal-none"
     const val DAY_START = "setting-day-start"
     const val WEEK_START = "setting-week-start"
+    const val CALENDAR = "setting-calendar"
+    const val HIJRI_ADJUST = "setting-hijri-adjust"
     const val REMINDER = "setting-reminder"
     const val STREAK_REMINDER = "setting-streak-reminder"
     const val RECITER = "setting-reciter"
     const val AUDIO_QUALITY = "setting-audio-quality"
     const val PLAYBACK_SPEED = "setting-playback-speed"
     const val COUNT_LISTENED = "setting-count-listened"
+    const val STOP_BEFORE_SAJDA = "setting-stop-before-sajda"
+    const val SAJDA_DHIKR = "setting-sajda-dhikr"
+    const val HADITH = "setting-hadith"
+    const val DIAGNOSTICS = "setting-diagnostics"
     const val WIFI_ONLY = "setting-wifi-only"
     const val CLEAR_AUDIO = "setting-clear-audio"
     const val EXPORT = "setting-export"
@@ -151,7 +158,7 @@ fun SettingsScreen(
             RemindersSection(state.prefs, viewModel)
             AudioSection(state.prefs, state.audioBytes, viewModel)
             DataSection(state.prefs.legacyMigrationState, state.retrying, state.legacyDataPresent, viewModel, backupViewModel)
-            AboutSection(onOpenLicences = { onNavigate(LicencesRoute) })
+            AboutSection(onOpenLicences = { onNavigate(LicencesRoute) }, onOpenDiagnostics = { onNavigate(io.github.mehrdad_abdi.qintar.ui.navigation.DiagnosticsRoute) })
         }
     }
     BackupDialogs(backupViewModel)
@@ -372,6 +379,40 @@ private fun GoalSection(prefs: UserPrefs, vm: SettingsViewModel) = Section(strin
         tag = SettingsTags.WEEK_START,
         onSelect = vm::setWeekStart,
     )
+    // The calendar dates are shown in (R-SET-5, owner 2026-11-25); counts keep using ISO days.
+    RowDivider()
+    ChoiceSetting(
+        title = stringResource(R.string.settings_calendar),
+        options = CalendarSystem.entries,
+        selected = prefs.calendarSystem,
+        label = {
+            when (it) {
+                CalendarSystem.GREGORIAN -> stringResource(R.string.settings_calendar_gregorian)
+                CalendarSystem.PERSIAN -> stringResource(R.string.settings_calendar_persian)
+                CalendarSystem.ISLAMIC -> stringResource(R.string.settings_calendar_islamic)
+            }
+        },
+        tag = SettingsTags.CALENDAR,
+        onSelect = vm::setCalendarSystem,
+    )
+    if (prefs.calendarSystem == CalendarSystem.ISLAMIC) {
+        // Where the month is seen a day earlier or later than Umm al-Qura says.
+        RowDivider()
+        ChoiceSetting(
+            title = stringResource(R.string.settings_hijri_adjust),
+            options = listOf(-2, -1, 0, 1, 2),
+            selected = prefs.hijriAdjustDays,
+            label = {
+                if (it == 0) {
+                    stringResource(R.string.settings_hijri_adjust_zero)
+                } else {
+                    stringResource(R.string.settings_hijri_adjust_days, localizeDigits(if (it > 0) "+$it" else "−${-it}"))
+                }
+            },
+            tag = SettingsTags.HIJRI_ADJUST,
+            onSelect = vm::setHijriAdjustDays,
+        )
+    }
 }
 
 private const val DAY_START_STEP = 30
@@ -400,14 +441,15 @@ internal fun GoalOption(rank: Rank?, selected: Boolean, onSelect: () -> Unit) {
 
 @Composable
 private fun RemindersSection(prefs: UserPrefs, vm: SettingsViewModel) = Section(stringResource(R.string.settings_section_reminders)) {
-    var blocked by remember { mutableStateOf(false) }
-    val dailyGate = rememberNotificationGate { granted ->
-        blocked = !granted
-        if (granted) vm.setReminderEnabled(true)
+    // The reminder that was being turned on when notifications turned out to be blocked.
+    var blockedFor by remember { mutableStateOf<String?>(null) }
+    val dailyGate = rememberNotificationGate { allowed ->
+        blockedFor = if (allowed) null else SettingsTags.REMINDER
+        if (allowed) vm.setReminderEnabled(true)
     }
-    val streakGate = rememberNotificationGate { granted ->
-        blocked = !granted
-        if (granted) vm.setStreakReminderEnabled(true)
+    val streakGate = rememberNotificationGate { allowed ->
+        blockedFor = if (allowed) null else SettingsTags.STREAK_REMINDER
+        if (allowed) vm.setStreakReminderEnabled(true)
     }
     SwitchSetting(
         stringResource(R.string.settings_reminder_daily),
@@ -428,11 +470,12 @@ private fun RemindersSection(prefs: UserPrefs, vm: SettingsViewModel) = Section(
     if (prefs.streakReminderEnabled) {
         TimeButton(stringResource(R.string.settings_reminder_time), prefs.streakReminderTime, vm::setStreakReminderTime, Modifier.fillMaxWidth().padding(bottom = Spacing.sm))
     }
-    if (blocked) {
-        Text(
-            stringResource(R.string.settings_notifications_blocked),
-            style = QintarType.Caption,
-            color = MaterialTheme.colorScheme.error,
+    blockedFor?.let { which ->
+        io.github.mehrdad_abdi.qintar.ui.common.NotificationsBlockedNotice(
+            onAllowed = {
+                blockedFor = null
+                if (which == SettingsTags.REMINDER) vm.setReminderEnabled(true) else vm.setStreakReminderEnabled(true)
+            },
             modifier = Modifier.padding(bottom = Spacing.sm),
         )
     }
@@ -475,6 +518,22 @@ private fun AudioSection(prefs: UserPrefs, audioBytes: Long?, vm: SettingsViewMo
         SettingsTags.COUNT_LISTENED,
         summary = stringResource(R.string.settings_count_listened_summary),
         onChange = vm::setCountListened,
+    )
+    RowDivider()
+    SwitchSetting(
+        stringResource(R.string.settings_stop_before_sajda),
+        prefs.stopBeforeSajda,
+        SettingsTags.STOP_BEFORE_SAJDA,
+        summary = stringResource(R.string.settings_stop_before_sajda_summary),
+        onChange = vm::setStopBeforeSajda,
+    )
+    RowDivider()
+    SwitchSetting(
+        stringResource(R.string.settings_sajda_dhikr),
+        prefs.sajdaDhikr,
+        SettingsTags.SAJDA_DHIKR,
+        summary = stringResource(R.string.settings_sajda_dhikr_summary),
+        onChange = vm::setSajdaDhikr,
     )
     RowDivider()
     SwitchSetting(stringResource(R.string.settings_wifi_only), prefs.wifiOnlyDownloads, SettingsTags.WIFI_ONLY, onChange = vm::setWifiOnlyDownloads)
@@ -596,7 +655,7 @@ private fun ActionRow(title: String, summary: String, tag: String, onClick: () -
 }
 
 @Composable
-private fun AboutSection(onOpenLicences: () -> Unit) = Section(stringResource(R.string.settings_section_about)) {
+private fun AboutSection(onOpenLicences: () -> Unit, onOpenDiagnostics: () -> Unit) = Section(stringResource(R.string.settings_section_about)) {
     val uriHandler = LocalUriHandler.current
     Column(Modifier.fillMaxWidth().padding(vertical = Spacing.sm)) {
         Text(stringResource(R.string.app_name), style = QintarType.BodyStrong)
@@ -606,6 +665,11 @@ private fun AboutSection(onOpenLicences: () -> Unit) = Section(stringResource(R.
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+    RowDivider()
+    // The hadith of the ranks, to read again (owner, 2026-11-22).
+    var hadith by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    ActionRow(stringResource(R.string.settings_hadith), stringResource(R.string.settings_hadith_summary), SettingsTags.HADITH) { hadith = !hadith }
+    if (hadith) io.github.mehrdad_abdi.qintar.ui.common.HadithInAppLanguage(Modifier.padding(bottom = Spacing.md))
     RowDivider()
     Column(Modifier.fillMaxWidth().padding(vertical = Spacing.sm)) {
         Text(stringResource(R.string.settings_privacy_title), style = QintarType.Body)
@@ -620,7 +684,14 @@ private fun AboutSection(onOpenLicences: () -> Unit) = Section(stringResource(R.
         }
     }
     RowDivider()
+    Column(Modifier.fillMaxWidth().padding(vertical = Spacing.sm)) {
+        Text(stringResource(R.string.settings_sajda_dhikr_credit), style = QintarType.Body)
+        Text(stringResource(R.string.settings_sajda_dhikr_credit_body), style = QintarType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    RowDivider()
     ActionRow(stringResource(R.string.settings_licences), stringResource(R.string.settings_licences_summary), SettingsTags.LICENCES, onOpenLicences)
+    RowDivider()
+    ActionRow(stringResource(R.string.diagnostics_title), stringResource(R.string.diagnostics_row_summary), SettingsTags.DIAGNOSTICS, onOpenDiagnostics)
 }
 
 const val TANZIL_URL = "https://tanzil.net"

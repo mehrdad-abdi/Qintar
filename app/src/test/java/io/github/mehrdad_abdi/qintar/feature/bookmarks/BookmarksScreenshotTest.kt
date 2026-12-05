@@ -90,18 +90,37 @@ class BookmarksScreenshotTest(private val language: String, private val dark: Bo
     }
 
     @Test
-    fun bookmarksNow() {
+    fun bookmarksList() {
         seed()
         val vm = app.bookmarksViewModel(Dispatchers.Unconfined)
-        shot("feature_bookmarks_now") { BookmarksScreen(onNavigate = {}, viewModel = vm) }
+        shot("feature_bookmarks_list") { BookmarksScreen(onNavigate = {}, viewModel = vm) }
     }
 
     @Test
-    fun bookmarksGroups() {
+    fun bookmarksListWithText() {
         seed()
+        runBlocking { app.prefs.update { it.copy(bookmarkGlimpses = true) } }
         val vm = app.bookmarksViewModel(Dispatchers.Unconfined)
-        vm.onView(BookmarksView.GROUPS)
-        shot("feature_bookmarks_groups") { BookmarksScreen(onNavigate = {}, viewModel = vm) }
+        shot("feature_bookmarks_list_text") { BookmarksScreen(onNavigate = {}, viewModel = vm) }
+    }
+
+    @Test
+    fun bookmarksListFolded() {
+        seed()
+        val text = FakeQuranTextSource(app.index, mapOf(app.ayah(8, 1) to SampleAyahs.ANFAL_1, app.ayah(8, 2) to SampleAyahs.ANFAL_2))
+        val anfal = runBlocking {
+            app.library.create(
+                io.github.mehrdad_abdi.qintar.domain.model.BookmarkDraft(
+                    io.github.mehrdad_abdi.qintar.domain.model.AyahRange(app.ayah(8, 1), app.ayah(8, 2)),
+                    io.github.mehrdad_abdi.qintar.domain.model.BookmarkKind.RANGE,
+                ),
+            )
+        }
+        val vm = app.bookmarksViewModel(Dispatchers.Unconfined, text = text)
+        // A folded group, and a passage whose card shows its real text.
+        vm.onToggleSection(vm.state.value.groups.first().id)
+        check(anfal.id > 0)
+        shot("feature_bookmarks_list_folded") { BookmarksScreen(onNavigate = {}, viewModel = vm) }
     }
 
     @Test

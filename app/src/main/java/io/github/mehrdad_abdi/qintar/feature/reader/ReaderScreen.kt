@@ -1,7 +1,10 @@
 package io.github.mehrdad_abdi.qintar.feature.reader
 
+import io.github.mehrdad_abdi.qintar.ui.common.MessageHost
+import io.github.mehrdad_abdi.qintar.ui.common.showUndo
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import io.github.mehrdad_abdi.qintar.domain.model.ReadContext
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -75,18 +78,18 @@ import io.github.mehrdad_abdi.qintar.domain.service.AyahTextFormatter
 import io.github.mehrdad_abdi.qintar.ui.common.ayahName
 import io.github.mehrdad_abdi.qintar.ui.common.bookmarkTitleText
 import io.github.mehrdad_abdi.qintar.ui.common.number
-import io.github.mehrdad_abdi.qintar.ui.common.rankCaption
+import io.github.mehrdad_abdi.qintar.ui.common.nextRankCaption
 import io.github.mehrdad_abdi.qintar.ui.common.rankReachedText
 import io.github.mehrdad_abdi.qintar.ui.common.surahFacts
 import io.github.mehrdad_abdi.qintar.ui.common.surahName
 import io.github.mehrdad_abdi.qintar.ui.designsystem.AyahRow
 import io.github.mehrdad_abdi.qintar.ui.designsystem.BasmalaRow
+import io.github.mehrdad_abdi.qintar.ui.designsystem.PartMarker
 import io.github.mehrdad_abdi.qintar.ui.designsystem.EmptyState
 import io.github.mehrdad_abdi.qintar.ui.designsystem.Hairline
 import io.github.mehrdad_abdi.qintar.ui.designsystem.PageDivider
 import io.github.mehrdad_abdi.qintar.ui.designsystem.PositionBar
 import io.github.mehrdad_abdi.qintar.ui.designsystem.QintarType
-import io.github.mehrdad_abdi.qintar.ui.designsystem.SetCountDialog
 import io.github.mehrdad_abdi.qintar.ui.designsystem.Sizes
 import io.github.mehrdad_abdi.qintar.ui.designsystem.QintarShapes
 import io.github.mehrdad_abdi.qintar.ui.designsystem.Spacing
@@ -139,7 +142,7 @@ fun ReaderScreen(
     val undoLabel = stringResource(R.string.action_undo)
     LaunchedEffect(bulk?.id) {
         if (bulk != null && bulkMessage != null) {
-            val result = snackbar.showSnackbar(bulkMessage, actionLabel = undoLabel)
+            val result = snackbar.showUndo(bulkMessage, undoLabel)
             if (result == SnackbarResult.ActionPerformed) viewModel.onUndoBulk() else viewModel.onBulkNoticeShown(bulk)
         }
     }
@@ -205,17 +208,31 @@ fun ReaderScreen(
                         audioMenu = { AudioMenu(state.canDownloadPassage, viewModel) },
                     )
                     current?.let { at ->
-                        PositionBar(
-                            primary = stringResource(
-                                R.string.reader_position,
-                                formatNumber(at.page),
-                                formatNumber(PAGE_COUNT),
-                                formatNumber(at.page * 100 / PAGE_COUNT),
-                            ),
-                            secondary = stringResource(R.string.juz_n, formatNumber(at.juz)),
-                            onClick = { viewModel.onSheet(ReaderSheet.JUMP) },
-                            modifier = Modifier.padding(horizontal = Spacing.screen),
-                        )
+                        if (state.entry.readsBookmarks) {
+                            // Page and juz say little among bookmarks (owner, 2026-11-27): which bookmark
+                            // of how many, and how many are done; one bookmark's header says it all.
+                            val count = model.segments.size
+                            if (count > 1) {
+                                PositionBar(
+                                    primary = stringResource(R.string.reader_bookmark_position, formatNumber(at.segment + 1), formatNumber(count)),
+                                    secondary = stringResource(R.string.bm_group_progress, formatNumber(state.headers.count { it?.done == true }), formatNumber(count)),
+                                    onClick = { viewModel.onSheet(ReaderSheet.JUMP) },
+                                    modifier = Modifier.padding(horizontal = Spacing.screen),
+                                )
+                            }
+                        } else {
+                            PositionBar(
+                                primary = stringResource(
+                                    R.string.reader_position,
+                                    formatNumber(at.page),
+                                    formatNumber(PAGE_COUNT),
+                                    formatNumber(at.page * 100 / PAGE_COUNT),
+                                ),
+                                secondary = stringResource(R.string.juz_n, formatNumber(at.juz)),
+                                onClick = { viewModel.onSheet(ReaderSheet.JUMP) },
+                                modifier = Modifier.padding(horizontal = Spacing.screen),
+                            )
+                        }
                     }
                     ReaderList(state, model, listState, viewModel, onNavigate, Modifier.weight(1f), bottomRoom = if (playerVisible) 224.dp else 112.dp)
                 }
@@ -231,7 +248,7 @@ fun ReaderScreen(
                 .padding(start = Spacing.lg, end = Spacing.lg, top = Spacing.xl, bottom = Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
-            SnackbarHost(snackbar)
+            MessageHost(snackbar)
             if (download is DownloadState.Running) {
                 DownloadProgress(download, onCancel = viewModel::onDownloadCancel)
             }
@@ -254,10 +271,12 @@ fun ReaderScreen(
             TodayPill(
                 rank = (reached ?: state.today.rank).number,
                 count = state.today.count,
-                caption = rankCaption(state.today),
+                caption = nextRankCaption(state.today),
                 progress = state.today.ringFraction,
                 rankReached = reached != null,
                 reachedText = reached?.let { rankReachedText(it) },
+                // Today's readings, where one can be removed (owner, 2026-11-27).
+                onClick = { onNavigate(viewModel.todayReadingsRoute()) },
             )
         }
     }
@@ -273,6 +292,7 @@ private fun readerTitle(title: ReaderTitle, current: ReaderRow.Ayah?, viewModelI
     is ReaderTitle.Name -> title.text
     is ReaderTitle.OfBookmark -> bookmarkTitleText(title.title)
     ReaderTitle.CurrentSurah -> current?.let { surahName(viewModelIndex.surahOf(it)) }.orEmpty()
+    ReaderTitle.AllBookmarks -> stringResource(R.string.tab_bookmarks)
 }
 
 @Composable
@@ -374,28 +394,38 @@ private fun ReaderList(
             when (row) {
                 is ReaderRow.SegmentHeader -> SegmentHeaderRow(
                     title = state.segmentTitles.getOrNull(row.segment)?.let { bookmarkTitleText(it) }.orEmpty(),
-                    info = state.headers.getOrNull(row.segment),
                     first = row.segment == 0,
-                    groupAction = state.entry == ReaderEntry.GROUP && row.segment == 0,
-                    onLog = { viewModel.onLogFullReading(row.segment) },
-                    onLogGroup = viewModel::onLogGroupReading,
                 )
                 is ReaderRow.SurahHeader -> SurahHeader(surahName(row.surah), subtitle = surahFacts(row.surah))
-                is ReaderRow.Basmala -> BasmalaRow(fontSizeSp = state.fontSp)
+                is ReaderRow.Basmala -> BasmalaRow(fontSizeSp = state.fontSp, highlighted = state.isAudioAt(row))
+                is ReaderRow.PartStart -> PartMarker(partLabel(row.quarter))
                 is ReaderRow.PageDivider -> PageDivider(
-                    text = if (row.hizb != null) {
-                        stringResource(R.string.page_divider_hizb, formatNumber(row.page), formatNumber(row.juz), formatNumber(row.hizb))
+                    // A hizb or quarter beginning with this page is named here; a juz gets the pill below.
+                    text = if (row.part != null && (row.part - 1) % 8 != 0) {
+                        stringResource(R.string.page_divider_part, formatNumber(row.page), formatNumber(row.juz), partLabel(row.part))
                     } else {
                         stringResource(R.string.page_divider, formatNumber(row.page), formatNumber(row.juz))
                     },
                     juzLabel = if (row.startsJuz) stringResource(R.string.juz_n, formatNumber(row.juz)) else null,
                     // The page above this divider: marked read in one tap while it has unread ayahs.
-                    actionLabel = if (state.pageAboveHasUnread(rowIndex)) {
+                    actionLabel = if (state.pageMarkOffered(rowIndex)) {
                         stringResource(R.string.reader_mark_page, formatNumber(row.page - 1))
                     } else {
                         null
                     },
                     onAction = { viewModel.onMarkPage(row.page - 1, row.segment) },
+                )
+                is ReaderRow.SegmentEnd -> if (state.endActionOffered(row.segment)) {
+                    EndAction(
+                        label = stringResource(R.string.reader_mark_bookmark),
+                        done = !state.endHasUnread(row.segment),
+                        onClick = { viewModel.onMarkSegment(row.segment) },
+                    )
+                }
+                is ReaderRow.SurahEnd -> EndAction(
+                    label = stringResource(R.string.reader_mark_surah, surahName(model.surahInfo(row.surah))),
+                    done = !state.surahHasUnread(rowIndex),
+                    onClick = { viewModel.onMarkSurah(row.surah, row.segment) },
                 )
                 is ReaderRow.Ayah -> AyahItem(
                     row = row,
@@ -407,13 +437,14 @@ private fun ReaderList(
                         viewModel.onCheck(row)
                     },
                     viewModel = viewModel,
-                    onAddBookmark = { onNavigate(io.github.mehrdad_abdi.qintar.ui.navigation.BookmarkEditorRoute.forAyah(row.id.value)) },
+                    onBookmark = { onNavigate(viewModel.bookmarkTarget(row)) },
                 )
             }
         }
-        // The last page of the scope has no divider below it: its "Mark page" stands at the end.
+        // The last page of the scope has no divider below it: its "Mark page" stands at the end
+        // (not in a bookmark, which ends with its own Mark read).
         val last = model.rows.lastOrNull { it is ReaderRow.Ayah } as? ReaderRow.Ayah
-        if (last != null && state.pageAboveHasUnread(model.rows.size)) {
+        if (last != null && last.context !is ReadContext.Bookmark && state.pageAboveHasUnread(model.rows.size)) {
             item(key = "footer") {
                 PageDivider(
                     text = stringResource(R.string.page_divider, formatNumber(last.page), formatNumber(last.juz)),
@@ -426,58 +457,20 @@ private fun ReaderList(
 }
 
 /**
- * The header of a bookmark in the reader (§5.4): its title, its description (prominent: it may hold a
- * narration), today's progress against the repeat target, and "Log a full reading".
+ * The header of a bookmark in the reader (§5.4): its title only (owner, 2026-11-27). Its description
+ * is on the Bookmarks list; "N / M today" took room for little, as most bookmarks are short; "I read
+ * it" at its end marks it read.
  */
 @Composable
-private fun SegmentHeaderRow(
-    title: String,
-    info: SegmentHeaderInfo?,
-    first: Boolean,
-    groupAction: Boolean,
-    onLog: () -> Unit,
-    onLogGroup: () -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
+private fun SegmentHeaderRow(title: String, first: Boolean) {
     Column(Modifier.fillMaxWidth().testTag(SEGMENT_HEADER_TAG)) {
         if (!first) Hairline(Modifier.padding(top = Spacing.xl))
-        if (groupAction) {
-            FilledTonalButton(
-                onClick = onLogGroup,
-                modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.sm).heightIn(min = Sizes.touchTarget),
-            ) { Text(stringResource(R.string.reader_log_group_reading), style = QintarType.Label) }
-        }
         Text(
             title,
             style = QintarType.Headline,
-            color = colors.onSurface,
+            color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.lg),
         )
-        if (info == null) return@Column
-        info.description?.let { description ->
-            Text(
-                description,
-                style = QintarType.Body,
-                color = colors.onSurface,
-                modifier = Modifier
-                    .padding(horizontal = Spacing.screen)
-                    .fillMaxWidth()
-                    .clip(QintarShapes.Inner)
-                    .background(colors.surfaceContainer)
-                    .padding(Spacing.lg),
-            )
-            Spacer(Modifier.height(Spacing.md))
-        }
-        Column(Modifier.padding(horizontal = Spacing.screen), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            val progress = if (info.required == 0) 0f else info.readings.toFloat() / info.required
-            val readings = stringResource(R.string.reader_header_readings, formatNumber(info.fullReadings), formatNumber(info.repeatTarget))
-            StackedProgressRow(label = readings, valueText = stringResource(R.string.percent, formatNumber((progress * 100).toInt())), progress = progress)
-            FilledTonalButton(
-                onClick = onLog,
-                modifier = Modifier.heightIn(min = Sizes.touchTarget),
-            ) { Text(stringResource(R.string.reader_log_full_reading), style = QintarType.Label) }
-        }
-        Spacer(Modifier.height(Spacing.md))
     }
 }
 
@@ -492,7 +485,7 @@ private fun AyahItem(
     surahLabel: String,
     onCheck: () -> Unit,
     viewModel: ReaderViewModel,
-    onAddBookmark: () -> Unit,
+    onBookmark: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     // A row whose text has not arrived keeps its place and its controls.
@@ -502,10 +495,8 @@ private fun AyahItem(
     Column {
         AyahRow(
             text = shown,
-            reference = localizeDigits("${row.surah}:${row.number}"),
             checkState = state.checkState(row),
             readCount = state.count(row),
-            starred = row.id in state.starred,
             sajdaLabel = if (row.sajda != SajdaType.NONE) stringResource(R.string.sajda_label) else null,
             fontSizeSp = state.fontSp,
             accessibilityLabel = stringResource(R.string.ayah_label, surahLabel, formatNumber(row.number)),
@@ -513,18 +504,14 @@ private fun AyahItem(
             playing = state.isPlaying(row),
             highlighted = state.isAudioAt(row),
             onPlay = { viewModel.onPlay(row) },
-            onStar = { viewModel.onStar(row) },
             onMenu = { menuOpen = true },
         )
         Box(Modifier.align(Alignment.End)) {
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                // Not used often, so in the menu rather than on every row (owner, 2026-11-27).
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.ayah_menu_set_count)) },
-                    onClick = { menuOpen = false; viewModel.onSetCountRequested(row) },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.ayah_menu_add_bookmark)) },
-                    onClick = { menuOpen = false; onAddBookmark() },
+                    text = { Text(stringResource(if (row.id in state.bookmarkedBy) R.string.ayah_menu_edit_bookmark else R.string.ayah_menu_bookmark)) },
+                    onClick = { menuOpen = false; onBookmark() },
                 )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.ayah_menu_mark_up_to_here)) },
@@ -541,12 +528,6 @@ private fun ReaderDialogs(state: ReaderUiState, viewModel: ReaderViewModel) {
     val model = state.model ?: return
     when (val dialog = state.dialog) {
         null -> Unit
-        is ReaderDialog.SetCount -> SetCountDialog(
-            initialCount = dialog.current,
-            onConfirm = viewModel::onSetCount,
-            onDismiss = viewModel::onDialogDismissed,
-            supportingText = ayahName(model.surahOf(dialog.row), dialog.row.number),
-        )
         is ReaderDialog.KhatmSkip -> {
             val from = model.find(dialog.gap.start)?.let { model.rows[it] as? ReaderRow.Ayah } ?: dialog.row
             val n = formatNumber(dialog.gap.size)
@@ -564,16 +545,53 @@ private fun ReaderDialogs(state: ReaderUiState, viewModel: ReaderViewModel) {
                 },
             )
         }
-        is ReaderDialog.ConfirmUnstar -> AlertDialog(
-            onDismissRequest = viewModel::onDialogDismissed,
-            title = { Text(stringResource(R.string.unstar_confirm_title)) },
-            text = { Text(stringResource(R.string.unstar_confirm_message)) },
-            confirmButton = {
-                TextButton(onClick = viewModel::onUnstarConfirmed) { Text(stringResource(R.string.action_remove)) }
-            },
-            dismissButton = {
-                TextButton(onClick = viewModel::onDialogDismissed) { Text(stringResource(R.string.action_cancel)) }
-            },
-        )
+        is ReaderDialog.KhatmPageSkip -> {
+            val from = model.find(dialog.gap.start)?.let { model.rows[it] as? ReaderRow.Ayah } ?: return
+            val n = formatNumber(dialog.gap.size)
+            AlertDialog(
+                onDismissRequest = viewModel::onDialogDismissed,
+                text = { Text(stringResource(R.string.khatm_skip_message, n, ayahName(model.surahOf(from), from.number))) },
+                confirmButton = {
+                    Button(onClick = viewModel::onSkipMarkAll) { Text(stringResource(R.string.khatm_skip_mark_n, n)) }
+                },
+                dismissButton = {
+                    Row {
+                        TextButton(onClick = viewModel::onDialogDismissed) { Text(stringResource(R.string.action_cancel)) }
+                        TextButton(onClick = viewModel::onSkipOnlyThis) {
+                            Text(stringResource(R.string.khatm_page_skip_only_this, formatNumber(dialog.page)))
+                        }
+                    }
+                },
+            )
+        }
+    }
+}
+
+/** A one-tap "mark read" at the end of a surah or a bookmark; once all is read, a quiet check. */
+@Composable
+private fun EndAction(label: String, done: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.sm),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (done) {
+            io.github.mehrdad_abdi.qintar.ui.designsystem.ReadStateIndicator(io.github.mehrdad_abdi.qintar.ui.designsystem.ReadState.Done)
+        } else {
+            androidx.compose.material3.FilledTonalButton(onClick = onClick) { Text(label, style = QintarType.Label) }
+        }
+    }
+}
+
+/** "Juz 4", "Hizb 7", "¼ Hizb 7", "½ Hizb 7" or "¾ Hizb 7" for a hizb quarter (1…240) that begins. */
+@Composable
+private fun partLabel(quarter: Int): String {
+    if ((quarter - 1) % 8 == 0) return stringResource(R.string.juz_n, formatNumber((quarter - 1) / 8 + 1))
+    val hizb = formatNumber((quarter - 1) / 4 + 1)
+    return when ((quarter - 1) % 4) {
+        0 -> stringResource(R.string.part_hizb, hizb)
+        1 -> stringResource(R.string.part_quarter, hizb)
+        2 -> stringResource(R.string.part_half, hizb)
+        else -> stringResource(R.string.part_three_quarters, hizb)
     }
 }
