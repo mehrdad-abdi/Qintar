@@ -35,6 +35,10 @@ data class KhatmListItem(
     val juzBar: CoverageBar,
     /** Null when the khatm has no daily goal. */
     val dailyPages: Float?,
+    /** Pages of it read today, by the clock's reading day. */
+    val todayPages: Double = 0.0,
+    /** [todayPages] over the daily goal; null without one. Can pass 1. */
+    val todayGoalFraction: Float? = null,
     /** Only for completed khatms. */
     val completedDay: LocalDate? = null,
     val daysTaken: Int = 0,
@@ -52,6 +56,8 @@ fun KhatmSnapshot.toListItem(index: QuranIndex) = KhatmListItem(
     juz = currentJuz,
     juzBar = juzBar,
     dailyPages = khatm.dailyPages,
+    todayPages = todayPages,
+    todayGoalFraction = todayGoalFraction,
     completedDay = if (khatm.completedAt != null) completion?.completedDay else null,
     daysTaken = completion?.daysTaken ?: 0,
 )

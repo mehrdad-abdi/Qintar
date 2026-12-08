@@ -114,8 +114,9 @@ fun KhatmListScreen(onBack: () -> Unit, onNavigate: (route: Any) -> Unit, viewMo
 }
 
 /**
- * One khatm as a card: name and goal, its bars, and Continue. Tapping the card opens the khatm detail.
- * Reused by the Read tab with [compact], which keeps only the name and the whole-Quran bar.
+ * One khatm in progress as a card, with the bars Today shows (owner, 2026-12-08): today's pages against
+ * the daily goal when there is one, then the surah, the juz and the whole Quran. Tapping the card opens
+ * the khatm detail; Continue opens the reader. Used by the khatm list and the Read tab.
  */
 @Composable
 fun KhatmSummaryCard(
@@ -123,7 +124,6 @@ fun KhatmSummaryCard(
     onOpen: () -> Unit,
     onContinue: () -> Unit,
     modifier: Modifier = Modifier,
-    compact: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     QCard(modifier.fillMaxWidth(), onClick = onOpen) {
@@ -131,24 +131,19 @@ fun KhatmSummaryCard(
             Text(item.name, style = QintarType.BodyStrong, color = colors.onSurface, modifier = Modifier.weight(1f))
             Text(stringResource(R.string.page_n, formatNumber(item.page)), style = QintarType.Numeric, color = colors.onSurfaceVariant)
         }
-        item.dailyPages?.let { goal ->
-            Text(
-                stringResource(R.string.khatm_goal_pages_per_day, pagesText(goal.toDouble())),
-                style = QintarType.Label,
-                color = colors.onSurfaceVariant,
-            )
-        }
         Spacer(Modifier.height(Spacing.md))
-        if (!compact) {
-            StackedProgressRow(surahName(item.surah), percentText(item.surahBar.fraction), item.surahBar.fraction)
-            Spacer(Modifier.height(Spacing.sm))
+        item.dailyPages?.let { goal ->
             StackedProgressRow(
-                stringResource(R.string.juz_n, formatNumber(item.juz)),
-                percentText(item.juzBar.fraction),
-                item.juzBar.fraction,
+                label = stringResource(R.string.today_label),
+                valueText = stringResource(R.string.khatm_today_pages, pagesText(item.todayPages), pagesText(goal.toDouble())),
+                progress = (item.todayGoalFraction ?: 0f).coerceIn(0f, 1f),
             )
             Spacer(Modifier.height(Spacing.sm))
         }
+        StackedProgressRow(surahName(item.surah), percentText(item.surahBar.fraction), item.surahBar.fraction)
+        Spacer(Modifier.height(Spacing.sm))
+        StackedProgressRow(stringResource(R.string.juz_n, formatNumber(item.juz)), percentText(item.juzBar.fraction), item.juzBar.fraction)
+        Spacer(Modifier.height(Spacing.sm))
         StackedProgressRow(stringResource(R.string.khatm_whole_quran), percentText(item.whole.fraction), item.whole.fraction)
         Spacer(Modifier.height(Spacing.md))
         OutlinedButton(

@@ -439,7 +439,7 @@ Derived, never stored:
   - *Current surah* — covered ayahs of the surah containing the resume position ÷ its ayah count.
   - *Current juz* — the same for the juz containing the resume position.
   - *Whole Quran* — coverage ÷ 6236.
-- **Pace**: with a daily goal, projected finish = today + remaining pages ÷ `dailyPages`. Without one, use the average of the last 7 active days. *Decision (owner):* the goal is not strict — it never blocks reading, never produces a "behind" warning or a notification of its own.
+- **Pace**: with a daily goal, projected finish = today + remaining pages ÷ `dailyPages`. Without one, use the average of the last 7 active days. *Decision (owner):* the goal is not strict — it never blocks reading, never produces a "behind" warning or a notification of its own. *Amended (owner, 2026-12-08):* the khatm calendar (§5.5) shows a small running balance per day, pages read minus pages asked since the start; below zero it stays in the same quiet ink as any number, with no warning word, colour or notification.
 
 `assumedCoveredUpTo` exists for two cases: a user who installs mid-khatm ("I am already at juz 12"), and v1 migration, which knows only the last page (§7.11). *Decision:* one integer instead of synthetic events, so day counts are never polluted by readings that did not happen on a known day.
 
@@ -660,6 +660,8 @@ The reader is opened with `ReaderArgs(segments: List<Segment>, startAt)`, where 
 - **Rank reached in the reader** (R-RNK-4): the pill's bar fills, the pill takes a gold outline that pulses once (about 600ms), the new rank mark scales in in place of the old one, the text reads "Dhakir reached" for three seconds, and there is one haptic confirmation. Nothing covers the text being read and nothing needs dismissing. With system animations off: the text and mark change without motion.
 - In a group or a bookmark, each segment starts with a **bookmark header**: title, schedule chip, "37 / 100" if it has a repeat target, the full description, and a "Log a full reading" button. A bookmark with a repeat target above 1 also pins a large **+1 full reading** button above the today pill, so a short passage can be counted like a tasbih without scrolling.
 - The check is a 48dp target at the end of the meta line. States: zero (outline), read today (filled, primary, with `×n` from the second reading), covered on an earlier day — khatm only (filled, muted), playing (ring animation around the play icon). The ⋯ menu holds Set count…, Mark up to here, Bookmark…, Copy, Share.
+- **Khatm meters** (owner, 2026-12-08): in a khatm the position bar has a second row of four small gold rings with a value over a label: *Today* (pages read today over the daily goal, "2/4"; without a goal just the pages, no ring), *Surah* and *Juz* (how much of the surah and juz on screen this khatm covers, by the rule of §4.6 but for the place on screen, not the resume position) and *Quran*. Information only: nothing stops reading past the goal. When today's pages reach the goal while the reader is open, the Today ring fills and takes a tick, it scales up once (about 600ms), the position line reads "Today's pages done" in gold for three seconds, and there is one haptic confirmation, as for a rank (R-RNK-4). It is said at most once a day per khatm, never on opening a reader whose goal is already met, and nothing is stored.
+- **Room at the end** (owner report, 2026-12-08): the list's bottom padding is the measured height of what floats over it (messages, download progress, player, first-unread chip, pill), so the last ayah always scrolls clear of all of them.
 - **Position bar and sheet** (R-RDR-7), computed from the first fully visible ayah: "Page 200 of 604 · 33%"; "Juz 10 — page 12 of 20"; "Al-Anfal — page 3 of 10" (page index within the surah's page span). The sheet adds jump controls (surah, juz, page, ayah) and, in a khatm, "Resume position" and "First unread". In a khatm the sheet also shows the four progress bars of §4.6. In a bookmark or group, a floating chip "First unread ↓" appears whenever the first ayah below its target is off-screen (R-BMK-6).
 - **Aa panel** (R-RDR-3): Quran font size slider (range 20–48sp, default 28sp, live), "Break lines at pause marks" switch, "Keep screen on" switch.
 - **Keep screen on** (R-RDR-6): while the reader is in the foreground and either audio is playing or the setting is on (default on). Implemented with the window flag, released when the reader leaves the foreground.
@@ -685,9 +687,9 @@ Opened by tapping the ayah text (not the meta line).
 
 ### 5.5 Khatm
 
-- **Khatm list** (top of Read): every active khatm as a card — name, the four progress bars of §4.6, Continue. "New khatm". Link to finished khatms.
+- **Khatm list** (top of Read, and the khatm list screen): every active khatm as the same card — name, page, the four progress bars of §4.6 as Today shows them (Today only with a goal; the goal shows there as "2 of 4 pages"), Continue (owner, 2026-12-08). Finished khatms stay a one-line card. "New khatm". Link to finished khatms.
 - **New khatm** sheet: name / goal (pre-filled "Khatm 2"), "Start from" (beginning, or pick a position → sets `assumedCoveredUpTo`), optional pages per day with the projected finish date shown live.
-- **Khatm detail**: the four progress bars; position; started; daily goal and projected finish; a 30-juz strip showing coverage per juz; per-day chart of pages and ayahs (R-KHT-3) with the daily goal as a guide line; actions: Continue, First unread, Rename, Change daily goal, Delete (confirmation explains that the readings stay in history).
+- **Khatm detail**: the four progress bars; position; started; daily goal and projected finish; a 30-juz strip showing coverage per juz; **Daily readings**, a month calendar (R-KHT-3; owner, 2026-12-08, in place of the list of recent days) in the chosen calendar system and week start, stepping between the khatm's first and last month: each day shows the pages read over the daily goal ("6/4") and, beneath, the running balance since the start ("+2", "−3", "0"; ahead in the accent colour, short of it in the ordinary quiet ink). Everything is derived when shown (`KhatmPlan`), with today's goal applied to every day, so changing the goal redraws past days too. Days before the start, after today and after completion expect nothing; without a goal a day shows only the pages read. A legend under the grid says what the numbers are; actions: Continue, First unread, Rename, Change daily goal, Delete (confirmation explains that the readings stay in history).
 - **Completion** screen as in §4.6.
 
 ### 5.6 Bookmarks
@@ -768,7 +770,7 @@ Short screens on first launch, skippable: the hadith; the language (first, so th
 
 ### 5.11 Reminders (R-SET-3)
 
-- Daily reminder at the chosen time. Text depends on state: nothing read → "Ten ayahs keep you from among the heedless."; in progress → "47 ayahs today — 3 more to Dhakir."; goal already met → no notification.
+- Daily reminder at the chosen time. Text depends on state: nothing read → "Ten ayahs keep you from among the heedless."; in progress → "47 ayahs today — 3 more to Dhakir."; goal already met → no notification. Without a goal the first rank (10 ayahs) stands in for it, so the reminder still comes on a day below 10 ayahs and is quiet from 10 on (checked after an owner report, 2026-12-08: the alarm, the decision and the notification do not depend on a goal being set).
 - Streak-at-risk reminder (optional, default off): fires only if the current streak is at risk at that time.
 - Tapping opens Today. One notification channel per kind, so users can silence one.
 
@@ -1189,7 +1191,7 @@ One JSON file, `qintar-backup-YYYYMMDD.json`, through the system file picker (no
 ```
 
 - Events use the columnar form to keep large histories compact.
-- **Import:** parse → validate (ayah ids in range, days not in the future, references resolvable) → show a summary (date range, events, bookmarks, khatms) → user chooses **Replace everything** or **Merge** → apply in one transaction. Merge re-maps khatm, group and bookmark ids, and skips events that are identical in (ayahId, readAt, contextType, method). A failed import changes nothing.
+- **Import:** parse → validate (ayah ids in range, days not in the future, references resolvable) → show a summary (date range, events, bookmarks, khatms) → user chooses **Replace everything** or **Merge** → apply in one transaction. Merge re-maps khatm, group and bookmark ids, keeps the file's "My order" (owner report, 2026-12-08): the file's groups and bookmarks without a group keep their order after the device's own at the top level, and the bookmarks of a group keep theirs after the device's in that group; a device with no bookmarks yet also takes the file's choice of order (`bookmarkSort`), so a restored arrangement is what the list shows. Files from before carry `sortIndex` already and import the same way. Merge skips events that are identical in (ayahId, readAt, contextType, method). A failed import changes nothing.
 - A file with `version` greater than the app understands is refused with a clear message. Unknown fields are ignored.
 - A file with `"version": "1.0"` and v1's shape is routed through `LegacyV1Converter` (§7.11).
 

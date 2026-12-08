@@ -84,6 +84,12 @@ data class KhatmSnapshot(
     /** Pages read today ÷ the daily goal. Null (bar hidden) without a goal; may exceed 1. */
     val todayGoalFraction: Float? get() = khatm.dailyPages?.let { (todayPages / it).toFloat() }
 
+    /**
+     * Today's pages have reached the daily goal (false without one). Pages are summed per page, so a
+     * goal met exactly compares equal; the tolerance only absorbs the dust of fractional pages.
+     */
+    val todayGoalMet: Boolean get() = khatm.dailyPages?.let { todayPages + KhatmProgress.PAGE_TOLERANCE >= it } ?: false
+
     /** "First unread" is offered as a jump only when it is somewhere else than the resume position. */
     val firstUnreadDiffersFromResume: Boolean get() = firstUnread != null && firstUnread != resume
 }
@@ -135,6 +141,16 @@ class KhatmProgress @Inject constructor(
     }
 
     companion object {
+        internal const val PAGE_TOLERANCE = 1e-6
+
+        /**
+         * How much of [range] a khatm covers, by the same rule as its bars: an ayah with an event of the
+         * khatm, or one before where the khatm was started from. The reader uses it for the surah and juz
+         * on screen, which need not be those of the resume position.
+         */
+        fun coverage(range: AyahRange, covered: Set<AyahId>, assumedCoveredUpTo: Int): CoverageBar =
+            CoverageBar(range.ids.count { it <= assumedCoveredUpTo || AyahId(it) in covered }, range.size)
+
         /** Days of reading the pace is averaged over when the khatm has no daily goal. */
         const val PACE_WINDOW_DAYS = 7
 

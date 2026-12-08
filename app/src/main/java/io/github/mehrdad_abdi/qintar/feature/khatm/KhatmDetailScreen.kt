@@ -20,6 +20,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.AlertDialog
@@ -42,24 +44,32 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mehrdad_abdi.qintar.R
-import io.github.mehrdad_abdi.qintar.domain.service.KhatmDay
+import io.github.mehrdad_abdi.qintar.domain.service.CalendarWeeks
+import io.github.mehrdad_abdi.qintar.domain.service.KhatmPlanDay
 import io.github.mehrdad_abdi.qintar.domain.service.KhatmSnapshot
 import io.github.mehrdad_abdi.qintar.ui.common.ScreenTopBar
+import io.github.mehrdad_abdi.qintar.ui.common.calendarDate
 import io.github.mehrdad_abdi.qintar.ui.common.dateText
+import io.github.mehrdad_abdi.qintar.ui.common.dayOfMonthText
+import io.github.mehrdad_abdi.qintar.ui.common.monthTitle
 import io.github.mehrdad_abdi.qintar.ui.common.pagesText
 import io.github.mehrdad_abdi.qintar.ui.common.surahName
 import io.github.mehrdad_abdi.qintar.ui.designsystem.EmptyState
 import io.github.mehrdad_abdi.qintar.ui.designsystem.Hairline
+import io.github.mehrdad_abdi.qintar.ui.designsystem.KhatmDayUi
+import io.github.mehrdad_abdi.qintar.ui.designsystem.KhatmMonthGrid
 import io.github.mehrdad_abdi.qintar.ui.designsystem.QCard
 import io.github.mehrdad_abdi.qintar.ui.designsystem.QintarShapes
 import io.github.mehrdad_abdi.qintar.ui.designsystem.QintarType
@@ -72,8 +82,12 @@ import io.github.mehrdad_abdi.qintar.ui.designsystem.formatNumber
 import io.github.mehrdad_abdi.qintar.ui.navigation.KhatmDetailRoute
 import io.github.mehrdad_abdi.qintar.ui.navigation.NewKhatmRoute
 import io.github.mehrdad_abdi.qintar.ui.navigation.ReaderRoute
+import java.time.LocalDate
+import java.time.format.TextStyle
+import java.time.temporal.WeekFields
 
 /** Test tag of the detail's scrolling column. */
+const val KHATM_CALENDAR_TAG = "khatm-calendar"
 const val KHATM_DETAIL_TAG = "khatm-detail"
 
 /**
@@ -267,23 +281,8 @@ private fun DetailContent(
             )
         }
 
-        Column {
-            SectionHeader(stringResource(R.string.khatm_recent_days))
-            Spacer(Modifier.height(Spacing.sm))
-            QCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = Spacing.xs)) {
-                if (state.recentDays.isEmpty()) {
-                    Text(
-                        stringResource(R.string.khatm_no_days),
-                        style = QintarType.Body,
-                        color = colors.onSurfaceVariant,
-                        modifier = Modifier.padding(Spacing.card),
-                    )
-                }
-                state.recentDays.forEachIndexed { i, day ->
-                    if (i > 0) Hairline(Modifier.padding(horizontal = Spacing.card))
-                    DayRow(day)
-                }
-            }
+        state.calendar?.let { calendar ->
+            KhatmCalendarSection(calendar, onPrevious = viewModel::onPreviousMonth, onNext = viewModel::onNextMonth)
         }
     }
 }
@@ -291,20 +290,99 @@ private fun DetailContent(
 @Composable
 private fun percent(fraction: Float): String = percentText(fraction)
 
+/**
+ * The khatm's days as a month (owner, 2026-12-08), in the chosen calendar and week start: pages read
+ * over the daily goal, and the running balance since the start. Months step from the khatm's first to
+ * its last; the goal of today applies to every day, so a changed goal redraws the whole month.
+ */
 @Composable
-private fun DayRow(day: KhatmDay) {
+private fun KhatmCalendarSection(calendar: KhatmCalendar, onPrevious: () -> Unit, onNext: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget).padding(horizontal = Spacing.card),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(dateText(day.day), style = QintarType.Body, color = colors.onSurface, modifier = Modifier.weight(1f))
-        Text(
-            stringResource(R.string.khatm_day_row, formatNumber(day.ayahs), pagesText(day.pages)),
-            style = QintarType.Numeric,
-            color = colors.onSurfaceVariant,
+    val locale = LocalConfiguration.current.locales[0]
+    val firstDay = calendar.weekStart.firstDay(WeekFields.of(locale).firstDayOfWeek)
+    val days = calendar.days
+    val leadingBlanks = if (days.isEmpty()) 0 else CalendarWeeks.monthGrid(days.first().day, days.last().day, firstDay).first().takeWhile { it == null }.size
+    val cells = days.map { day -> khatmDayUi(day, calendar.today) }
+    Column(Modifier.testTag(KHATM_CALENDAR_TAG)) {
+        SectionHeader(stringResource(R.string.khatm_calendar_title))
+        Spacer(Modifier.height(Spacing.sm))
+        QCard(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onPrevious, enabled = calendar.canGoBack, modifier = Modifier.size(Sizes.touchTarget)) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        stringResource(R.string.insights_previous_month),
+                        tint = if (calendar.canGoBack) colors.onSurface else colors.outlineVariant,
+                    )
+                }
+                Text(
+                    monthTitle(calendar.month),
+                    style = QintarType.BodyStrong,
+                    color = colors.onSurface,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = onNext, enabled = calendar.canGoNext, modifier = Modifier.size(Sizes.touchTarget)) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        stringResource(R.string.insights_next_month),
+                        tint = if (calendar.canGoNext) colors.onSurface else colors.outlineVariant,
+                    )
+                }
+            }
+            KhatmMonthGrid(
+                weekdayLabels = CalendarWeeks.weekdays(firstDay).map { it.getDisplayName(TextStyle.NARROW, locale) },
+                leadingBlanks = leadingBlanks,
+                days = cells,
+            )
+            Spacer(Modifier.height(Spacing.sm))
+            Text(
+                stringResource(if (calendar.hasGoal) R.string.khatm_calendar_legend_goal else R.string.khatm_calendar_legend),
+                style = QintarType.Caption,
+                color = colors.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** Balances this close to zero are on the goal: fractional pages leave dust. */
+private const val BALANCE_EPSILON = 0.05
+
+@Composable
+private fun khatmDayUi(day: KhatmPlanDay, today: LocalDate): KhatmDayUi {
+    val future = day.day > today
+    val read = pagesText(day.pages)
+    val name = calendarDate(day.day, year = false)
+    val expected = day.expected
+    val balance = day.balance
+    if (future) return KhatmDayUi(dayLabel = dayOfMonthText(day.day), pages = null, contentDescription = name)
+    if (expected == null || balance == null) {
+        val any = day.pages > 0.0
+        return KhatmDayUi(
+            dayLabel = dayOfMonthText(day.day),
+            pages = if (any) read else null,
+            isToday = day.day == today,
+            contentDescription = if (any) "$name, ${stringResource(R.string.khatm_calendar_pages, read)}" else name,
         )
     }
+    val goal = pagesText(expected)
+    val amount = pagesText(kotlin.math.abs(balance))
+    val (balanceText, balanceSaid) = when {
+        balance > BALANCE_EPSILON ->
+            stringResource(R.string.khatm_balance_ahead, amount) to stringResource(R.string.khatm_calendar_ahead, amount)
+        balance < -BALANCE_EPSILON ->
+            stringResource(R.string.khatm_balance_short, amount) to stringResource(R.string.khatm_calendar_to_read, amount)
+        else -> pagesText(0.0) to stringResource(R.string.khatm_calendar_on_goal)
+    }
+    return KhatmDayUi(
+        dayLabel = dayOfMonthText(day.day),
+        pages = stringResource(R.string.reader_meter_fraction, read, goal),
+        nothingRead = day.pages <= 0.0,
+        balance = balanceText,
+        ahead = balance > BALANCE_EPSILON,
+        isToday = day.day == today,
+        contentDescription = "$name, ${stringResource(R.string.khatm_today_pages, read, goal)}, $balanceSaid",
+    )
 }
 
 /** 30 cells, one per juz, tinted by how much of the juz the khatm has covered. */

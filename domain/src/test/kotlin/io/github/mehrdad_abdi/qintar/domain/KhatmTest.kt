@@ -19,6 +19,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import io.github.mehrdad_abdi.qintar.domain.service.CoverageBar
+import io.github.mehrdad_abdi.qintar.domain.service.KhatmProgress
 import org.junit.Test
 
 /** §4.6 and the khatm rules of §4.2.1: coverage, position, the sequence dialog, statistics, completion. */
@@ -291,6 +293,37 @@ class KhatmTest {
 
         app.clock.advanceDays(1)
         assertEquals("a new day starts the bar again", 0f, snapshot(id).todayGoalFraction!!, 1e-6f)
+    }
+
+    @Test
+    fun `today's goal is met once today's pages reach it, exactly or beyond, and only with a goal`() = runTest {
+        val id = startKhatm(dailyPages = 2f)
+        val page1 = app.index.pageRange(1)
+        fill(id, page1.start.value, page1.end.value)
+        assertFalse(snapshot(id).todayGoalMet)
+
+        fill(id, 1, app.index.pageRange(2).end.value)
+        assertTrue("exactly two pages", snapshot(id).todayGoalMet)
+        fill(id, 1, app.index.pageRange(3).end.value)
+        assertTrue(snapshot(id).todayGoalMet)
+
+        app.clock.advanceDays(1)
+        assertFalse("a new day starts again", snapshot(id).todayGoalMet)
+        assertFalse(snapshot(startKhatm()).todayGoalMet)
+    }
+
+    @Test
+    fun `coverage of any surah or juz counts the khatm's readings and its assumed start`() = runTest {
+        val juz1 = app.index.juzRange(1)
+        // Two ayahs at the start of surah 2, and one of surah 2 that is past the end of juz 1.
+        val laterInSurah2 = AyahId(juz1.end.value + 1)
+        assertEquals(2, app.index.ref(laterInSurah2).surah)
+        val covered = setOf(AyahId(8), AyahId(9), laterInSurah2)
+        // Surah 1 is ayahs 1–7, all before a khatm started from ayah 8.
+        assertEquals(CoverageBar(7, 7), KhatmProgress.coverage(app.index.surahRange(1), covered, assumedCoveredUpTo = 7))
+        assertEquals(CoverageBar(3, 286), KhatmProgress.coverage(app.index.surahRange(2), covered, assumedCoveredUpTo = 7))
+        assertEquals(CoverageBar(0, 286), KhatmProgress.coverage(app.index.surahRange(2), emptySet(), assumedCoveredUpTo = 0))
+        assertEquals(CoverageBar(9, juz1.size), KhatmProgress.coverage(juz1, covered, assumedCoveredUpTo = 7))
     }
 
     @Test

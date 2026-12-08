@@ -30,6 +30,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import androidx.compose.ui.test.hasTestTag
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -68,7 +69,8 @@ class KhatmScreensTest {
 
         compose.onNodeWithText("Personal").assertIsDisplayed()
         compose.onNodeWithText("Ramadan").assertIsDisplayed()
-        compose.onNodeWithText("4 pages a day").assertIsDisplayed()
+        // The goal shows in today's bar: "Today, 0 of 4 pages".
+        compose.onNodeWithContentDescription("Today, 0 of 4 pages").assertIsDisplayed()
         compose.onNodeWithTag(KHATM_LIST_TAG).performScrollToNode(hasText("Old one"))
         compose.onNodeWithText("Old one").assertIsDisplayed()
         compose.onNodeWithText("Completed").assertIsDisplayed()
@@ -137,6 +139,22 @@ class KhatmScreensTest {
         val goal = runBlocking { app.khatms.start("Goal", dailyPages = 4f) }
         openDetail(goal.id)
         compose.onNodeWithContentDescription("Today, 0 of 4 pages").assertIsDisplayed()
+    }
+
+    @Test
+    fun `the detail shows the month with today's pages over the goal and the balance, said in full`() {
+        val goal = runBlocking {
+            val k = app.khatms.start("Goal", dailyPages = 1f)
+            app.tracker.markRange(app.index.pageRange(1), ReadContext.Khatm(k.id), ReadMethod.BULK, RangeMode.FILL)
+            app.tracker.markRange(app.index.pageRange(2), ReadContext.Khatm(k.id), ReadMethod.BULK, RangeMode.FILL)
+            k
+        }
+        openDetail(goal.id)
+        compose.onNodeWithTag(KHATM_DETAIL_TAG).performScrollToNode(hasTestTag(KHATM_CALENDAR_TAG))
+
+        compose.onNodeWithText("Daily readings").assertExists()
+        compose.onNodeWithContentDescription("2 of 1 pages, 1 pages ahead", substring = true).assertExists()
+        compose.onNodeWithText("2/1", useUnmergedTree = true).assertExists()
     }
 
     @Test

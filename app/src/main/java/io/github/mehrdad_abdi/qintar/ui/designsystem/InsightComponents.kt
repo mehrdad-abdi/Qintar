@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -183,6 +184,56 @@ fun MonthGrid(
     onDayClick: (index: Int) -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
+    CalendarGrid(
+        weekdayLabels = weekdayLabels,
+        leadingBlanks = leadingBlanks,
+        dayCount = days.size,
+        isToday = { days[it].isToday },
+        description = { days[it].contentDescription },
+        modifier = modifier,
+        onClick = { index -> if (days[index].isFuture) null else { { onDayClick(index) } } },
+    ) { index ->
+        val day = days[index]
+        val ink = when {
+            day.isToday -> colors.onPrimaryContainer
+            day.isFuture -> colors.onSurfaceVariant
+            else -> colors.onSurface
+        }
+        Text(
+            day.dayLabel,
+            style = QintarType.Caption.copy(fontFeatureSettings = "tnum"),
+            fontWeight = if (day.isToday) FontWeight.SemiBold else FontWeight.Normal,
+            color = ink,
+        )
+        Box(Modifier.height(Sizes.rankMarkSmall), contentAlignment = Alignment.Center) {
+            if (!day.isFuture) RankMark(day.rank, size = Sizes.rankMarkSmall, contentDescription = null)
+        }
+        Text(
+            text = if (day.count > 0 && !day.isFuture) formatNumber(day.count) else "",
+            style = QintarType.Caption.copy(fontFeatureSettings = "tnum"),
+            color = if (day.isToday) colors.onPrimaryContainer else colors.onSurfaceVariant,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * The weeks of a month: the weekday labels, then rows of seven cells, [leadingBlanks] empty before day 1;
+ * rows follow layout direction. [cell] draws day `index`; today is tinted; a day whose [onClick] gives
+ * null is inert. Each day is one node that TalkBack reads as [description].
+ */
+@Composable
+fun CalendarGrid(
+    weekdayLabels: List<String>,
+    leadingBlanks: Int,
+    dayCount: Int,
+    isToday: (index: Int) -> Boolean,
+    description: (index: Int) -> String,
+    modifier: Modifier = Modifier,
+    onClick: (index: Int) -> (() -> Unit)? = { null },
+    cell: @Composable ColumnScope.(index: Int) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         Row(Modifier.fillMaxWidth()) {
             weekdayLabels.forEach { label ->
@@ -195,54 +246,90 @@ fun MonthGrid(
                 )
             }
         }
-        val cells: List<Int?> = List(leadingBlanks) { null } + days.indices
+        val cells: List<Int?> = List(leadingBlanks) { null } + (0 until dayCount)
         cells.chunked(7).forEach { week ->
             Row(Modifier.fillMaxWidth()) {
                 week.forEach { index ->
                     if (index == null) {
                         Spacer(Modifier.weight(1f))
                     } else {
-                        val day = days[index]
-                        val click = if (day.isFuture) Modifier else Modifier.clickable(role = Role.Button) { onDayClick(index) }
+                        val click = onClick(index)?.let { Modifier.clickable(role = Role.Button, onClick = it) } ?: Modifier
+                        val label = description(index)
                         Column(
                             modifier = Modifier
                                 .weight(1f)
                                 .padding(horizontal = 1.dp)
                                 .clip(QintarShapes.Inner)
-                                .background(if (day.isToday) colors.primaryContainer else Color.Transparent)
+                                .background(if (isToday(index)) colors.primaryContainer else Color.Transparent)
                                 .then(click)
                                 .heightIn(min = 60.dp)
                                 .padding(vertical = Spacing.xs)
-                                .clearAndSetSemantics { contentDescription = day.contentDescription },
+                                .clearAndSetSemantics { contentDescription = label },
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
-                        ) {
-                            val ink = when {
-                                day.isToday -> colors.onPrimaryContainer
-                                day.isFuture -> colors.onSurfaceVariant
-                                else -> colors.onSurface
-                            }
-                            Text(
-                                day.dayLabel,
-                                style = QintarType.Caption.copy(fontFeatureSettings = "tnum"),
-                                fontWeight = if (day.isToday) FontWeight.SemiBold else FontWeight.Normal,
-                                color = ink,
-                            )
-                            Box(Modifier.height(Sizes.rankMarkSmall), contentAlignment = Alignment.Center) {
-                                if (!day.isFuture) RankMark(day.rank, size = Sizes.rankMarkSmall, contentDescription = null)
-                            }
-                            Text(
-                                text = if (day.count > 0 && !day.isFuture) formatNumber(day.count) else "",
-                                style = QintarType.Caption.copy(fontFeatureSettings = "tnum"),
-                                color = if (day.isToday) colors.onPrimaryContainer else colors.onSurfaceVariant,
-                                maxLines = 1,
-                            )
-                        }
+                        ) { cell(index) }
                     }
                 }
                 repeat(7 - week.size) { Spacer(Modifier.weight(1f)) }
             }
         }
+    }
+}
+
+/** One day of a khatm's calendar, as text ready to show. */
+data class KhatmDayUi(
+    /** Day of month in the chosen calendar and display numerals. */
+    val dayLabel: String,
+    /** "3" or, with a goal, "3/4"; null shows nothing (a day after today, or nothing read without a goal). */
+    val pages: String?,
+    /** Nothing was read on a day the goal asked for pages: [pages] is shown quietly. */
+    val nothingRead: Boolean = false,
+    /** "+2", "−1.5" or "0"; null without a goal. */
+    val balance: String? = null,
+    /** The balance is above zero: it takes the accent; otherwise it stays neutral, never a warning. */
+    val ahead: Boolean = false,
+    val isToday: Boolean = false,
+    /** "3 December, 3 of 4 pages, 2 pages ahead". */
+    val contentDescription: String = dayLabel,
+)
+
+/**
+ * A month of a khatm (owner, 2026-12-08): each day the pages read over the pages the daily goal asks,
+ * and beneath, small, the running balance since the khatm started. Short of the goal is shown in the
+ * same quiet ink as anything else (§4.6: the goal is a guide, never a warning).
+ */
+@Composable
+fun KhatmMonthGrid(weekdayLabels: List<String>, leadingBlanks: Int, days: List<KhatmDayUi>, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    CalendarGrid(
+        weekdayLabels = weekdayLabels,
+        leadingBlanks = leadingBlanks,
+        dayCount = days.size,
+        isToday = { days[it].isToday },
+        description = { days[it].contentDescription },
+        modifier = modifier,
+    ) { index ->
+        val day = days[index]
+        val strong = if (day.isToday) colors.onPrimaryContainer else colors.onSurface
+        val quiet = if (day.isToday) colors.onPrimaryContainer else colors.onSurfaceVariant
+        Text(
+            day.dayLabel,
+            style = QintarType.Caption.copy(fontFeatureSettings = "tnum"),
+            fontWeight = if (day.isToday) FontWeight.SemiBold else FontWeight.Normal,
+            color = quiet,
+        )
+        Text(
+            day.pages.orEmpty(),
+            style = QintarType.Numeric,
+            color = if (day.nothingRead) quiet else strong,
+            maxLines = 1,
+        )
+        Text(
+            day.balance.orEmpty(),
+            style = QintarType.Caption.copy(fontFeatureSettings = "tnum"),
+            color = if (day.ahead && !day.isToday) colors.primary else quiet,
+            maxLines = 1,
+        )
     }
 }
 

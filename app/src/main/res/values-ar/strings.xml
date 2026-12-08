@@ -88,6 +88,12 @@
     <string name="part_half">نصف الحزب %1$s</string>
     <string name="part_three_quarters">ثلاثة أرباع الحزب %1$s</string>
     <string name="reader_position">الصفحة %1$s من %2$s · %3$s٪</string>
+    <string name="reader_meter_fraction">%1$s/%2$s</string>
+    <string name="reader_meter_pages_today">صفحات اليوم</string>
+    <string name="reader_meter_surah">السورة</string>
+    <string name="reader_meter_juz">الجزء</string>
+    <string name="reader_meter_quran">القرآن</string>
+    <string name="reader_khatm_goal_done">أتممت صفحات اليوم</string>
     <string name="sajda_label">سجدة</string>
     <string name="ayah_menu_bookmark">إضافة علامة لهذه الآية</string>
     <string name="ayah_menu_edit_bookmark">تعديل علامتها</string>

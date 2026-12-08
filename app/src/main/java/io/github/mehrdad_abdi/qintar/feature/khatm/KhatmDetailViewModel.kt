@@ -8,14 +8,22 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.mehrdad_abdi.qintar.di.IoDispatcher
 import io.github.mehrdad_abdi.qintar.domain.model.AyahId
+import io.github.mehrdad_abdi.qintar.domain.model.CalendarSystem
 import io.github.mehrdad_abdi.qintar.domain.model.DomainFailure
 import io.github.mehrdad_abdi.qintar.domain.model.SurahInfo
+import io.github.mehrdad_abdi.qintar.domain.model.UserPrefs
+import io.github.mehrdad_abdi.qintar.domain.model.WeekStart
+import io.github.mehrdad_abdi.qintar.domain.port.PrefsStore
 import io.github.mehrdad_abdi.qintar.domain.quran.QuranIndex
+import io.github.mehrdad_abdi.qintar.domain.service.CalMonth
+import io.github.mehrdad_abdi.qintar.domain.service.CalendarDates
 import io.github.mehrdad_abdi.qintar.domain.service.KhatmCompletion
-import io.github.mehrdad_abdi.qintar.domain.service.KhatmDay
 import io.github.mehrdad_abdi.qintar.domain.service.KhatmManager
+import io.github.mehrdad_abdi.qintar.domain.service.KhatmPlan
+import io.github.mehrdad_abdi.qintar.domain.service.KhatmPlanDay
 import io.github.mehrdad_abdi.qintar.domain.service.KhatmProgress
 import io.github.mehrdad_abdi.qintar.domain.service.KhatmSnapshot
+import io.github.mehrdad_abdi.qintar.ui.common.calendarDatesOf
 import io.github.mehrdad_abdi.qintar.ui.navigation.KhatmDetailRoute
 import java.time.LocalDate
 import javax.inject.Provider
@@ -23,6 +31,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -42,8 +51,8 @@ data class KhatmDetailUiState(
     val currentSurah: SurahInfo? = null,
     /** Non-null only when it is somewhere other than [resume] (§4.6). */
     val firstUnread: AyahId? = null,
-    /** Most recent first, at most [KhatmDetailViewModel.RECENT_DAYS]. */
-    val recentDays: List<KhatmDay> = emptyList(),
+    /** The month of the khatm's calendar on screen (owner, 2026-12-08); null until loaded. */
+    val calendar: KhatmCalendar? = null,
     val dialog: KhatmDetailDialog? = null,
     /** The goal dialog's text could not be read as a number above zero. */
     val goalInvalid: Boolean = false,
@@ -59,6 +68,21 @@ data class KhatmDetailUiState(
     val showTodayBar: Boolean get() = dailyPages != null && !isComplete
 }
 
+/**
+ * A month of a khatm's calendar: every day of [month] in the chosen calendar with what was read, what
+ * the goal asked and the running balance ([KhatmPlan]). Days after today carry nothing.
+ */
+data class KhatmCalendar(
+    val month: CalMonth,
+    val days: List<KhatmPlanDay>,
+    val today: LocalDate,
+    /** The week-start setting; the screen resolves "System" from the locale. */
+    val weekStart: WeekStart,
+    val hasGoal: Boolean,
+    val canGoBack: Boolean,
+    val canGoNext: Boolean,
+)
+
 /** One khatm in detail (§5.5): bars, juz strip, recent days, pace, and the edits. */
 @HiltViewModel(assistedFactory = KhatmDetailViewModel.Factory::class)
 class KhatmDetailViewModel @AssistedInject constructor(
@@ -66,6 +90,7 @@ class KhatmDetailViewModel @AssistedInject constructor(
     private val index: Provider<QuranIndex>,
     private val khatmProgress: Provider<KhatmProgress>,
     private val khatms: KhatmManager,
+    private val prefs: PrefsStore,
     @IoDispatcher private val io: CoroutineDispatcher,
 ) : ViewModel() {
 
@@ -77,10 +102,17 @@ class KhatmDetailViewModel @AssistedInject constructor(
     private val _state = MutableStateFlow(KhatmDetailUiState())
     val state: StateFlow<KhatmDetailUiState> = _state.asStateFlow()
 
+    /** The calendar's month; null = the khatm's last month (today's, or that of its completion). */
+    private val month = MutableStateFlow<CalMonth?>(null)
+
+    /** The calendar of the settings, and the khatm's span in it: what the month arrows step through. */
+    private var dates = CalendarDates(CalendarSystem.GREGORIAN)
+    private var span: ClosedRange<CalMonth>? = null
+
     init {
         viewModelScope.launch {
             val (idx, progress) = withContext(io) { index.get() to khatmProgress.get() }
-            progress.observe(route.khatmId).collect { snapshot ->
+            combine(progress.observe(route.khatmId), prefs.prefs, month) { snapshot, p, m -> Triple(snapshot, p, m) }.collect { (snapshot, p, m) ->
                 if (snapshot == null) {
                     _state.update { it.copy(phase = KhatmDetailPhase.NOT_FOUND, snapshot = null, dialog = null) }
                 } else {
@@ -92,12 +124,49 @@ class KhatmDetailViewModel @AssistedInject constructor(
                             resume = snapshot.resume,
                             currentSurah = idx.surah(snapshot.currentSurah),
                             firstUnread = snapshot.firstUnread.takeIf { snapshot.firstUnreadDiffersFromResume },
-                            recentDays = snapshot.days.asReversed().take(RECENT_DAYS),
+                            calendar = calendar(snapshot, p, m),
                         )
                     }
                 }
             }
         }
+    }
+
+    private fun calendar(snapshot: KhatmSnapshot, p: UserPrefs, requested: CalMonth?): KhatmCalendar {
+        val chosen = calendarDatesOf(p)
+        // Another calendar names other months: back to the last one.
+        val changed = chosen.system != dates.system
+        if (changed) month.value = null
+        dates = chosen
+        val today = snapshot.today
+        val last = chosen.monthOf(snapshot.completion?.completedDay ?: today)
+        val firstDay = minOf(snapshot.khatm.startedDay, snapshot.days.firstOrNull()?.day ?: today)
+        val first = minOf(chosen.monthOf(firstDay), last)
+        span = first..last
+        val shown = requested?.takeIf { !changed && it in first..last } ?: last
+        val from = chosen.firstDay(shown)
+        val to = chosen.lastDay(shown)
+        return KhatmCalendar(
+            month = shown,
+            days = KhatmPlan.days(snapshot.khatm, snapshot.days, from, to, today, snapshot.completion?.completedDay),
+            today = today,
+            weekStart = p.weekStart,
+            hasGoal = snapshot.khatm.dailyPages != null,
+            canGoBack = shown > first,
+            canGoNext = shown < last,
+        )
+    }
+
+    fun onPreviousMonth() {
+        val range = span ?: return
+        val current = _state.value.calendar?.month ?: return
+        dates.plus(current, -1).takeIf { it >= range.start }?.let { month.value = it }
+    }
+
+    fun onNextMonth() {
+        val range = span ?: return
+        val current = _state.value.calendar?.month ?: return
+        dates.plus(current, 1).takeIf { it <= range.endInclusive }?.let { month.value = it }
     }
 
     fun onDialog(dialog: KhatmDetailDialog?) {
@@ -138,10 +207,6 @@ class KhatmDetailViewModel @AssistedInject constructor(
             } catch (_: DomainFailure) {
             }
         }
-    }
-
-    companion object {
-        const val RECENT_DAYS = 14
     }
 }
 

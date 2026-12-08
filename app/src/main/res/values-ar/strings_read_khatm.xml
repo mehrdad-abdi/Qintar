@@ -29,7 +29,6 @@
     <string name="khatm_section_active">قيد القراءة</string>
     <string name="khatm_section_completed">مكتملة</string>
     <string name="khatm_none_message">لا توجد ختمة قيد القراءة. ابدأ واحدة لتحفظ موضعك في القرآن.</string>
-    <string name="khatm_goal_pages_per_day">%1$s صفحات في اليوم</string>
     <string name="khatm_completed_row">اكتملت %1$s · %2$s يومًا</string>
     <string name="khatm_default_name_n">ختمة %1$s</string>
     <string name="khatm_new_title">ختمة جديدة</string>
@@ -49,9 +48,6 @@
     <string name="khatm_daily_goal_label">الهدف اليومي (صفحات)</string>
     <string name="khatm_juz_coverage">التغطية حسب الجزء</string>
     <string name="khatm_juz_strip_description">اكتمل %1$s من %2$s جزءًا</string>
-    <string name="khatm_recent_days">الأيام الأخيرة</string>
-    <string name="khatm_day_row">%1$s آية · %2$s صفحة</string>
-    <string name="khatm_no_days">لم تُقرأ أي آية في هذه الختمة بعد.</string>
     <string name="khatm_action_rename">إعادة تسمية</string>
     <string name="khatm_action_change_goal">تغيير الهدف اليومي</string>
     <string name="khatm_action_delete">حذف</string>
@@ -81,4 +77,13 @@
     <string name="goto_help">آية ٢:٢٥٥ · سورة ٣٦ أو اسمها · صفحة ص٣٠٠ · جزء ج١٢ · أو p300، j12</string>
     <string name="reader_bookmark_position">العلامة %1$s من %2$s</string>
     <string name="reader_jump_bookmark">الانتقال إلى علامة</string>
+    <string name="khatm_calendar_title">القراءة اليومية</string>
+    <string name="khatm_calendar_legend_goal">كل يوم: الصفحات المقروءة / الهدف اليومي. وتحتها: الصفحات المتقدمة على الهدف (+) أو الباقية للقراءة (−) منذ بدء الختمة.</string>
+    <string name="khatm_calendar_legend">الصفحات المقروءة كل يوم.</string>
+    <string name="khatm_calendar_pages">%1$s صفحات</string>
+    <string name="khatm_calendar_ahead">متقدم بـ %1$s صفحات</string>
+    <string name="khatm_calendar_to_read">باقٍ للقراءة %1$s صفحات</string>
+    <string name="khatm_calendar_on_goal">على الهدف</string>
+    <string name="khatm_balance_ahead">⁦+%1$s⁩</string>
+    <string name="khatm_balance_short">⁦−%1$s⁩</string>
 </resources>

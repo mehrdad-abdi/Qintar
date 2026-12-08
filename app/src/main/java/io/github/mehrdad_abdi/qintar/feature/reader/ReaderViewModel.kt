@@ -32,6 +32,8 @@ import io.github.mehrdad_abdi.qintar.domain.service.DayTotals
 import io.github.mehrdad_abdi.qintar.domain.service.GoToParser
 import io.github.mehrdad_abdi.qintar.domain.service.GoToResult
 import io.github.mehrdad_abdi.qintar.domain.service.KhatmProgress
+import io.github.mehrdad_abdi.qintar.ui.common.DailyGoalDetector
+import io.github.mehrdad_abdi.qintar.domain.service.CoverageBar
 import io.github.mehrdad_abdi.qintar.domain.service.RankCalculator
 import io.github.mehrdad_abdi.qintar.domain.service.RankProgress
 import io.github.mehrdad_abdi.qintar.domain.service.ReadingTracker
@@ -120,6 +122,21 @@ data class AudioPosition(val segment: Int, val ayah: AyahId, val basmala: Boolea
 /** Asks the list to scroll to [row]; [token] tells one request from the next. */
 data class ScrollRequest(val row: Int, val token: Int)
 
+/**
+ * What the khatm reader shows under its position line: today's pages against the daily goal, and how
+ * much of the surah and the juz on screen, and of the whole Quran, the khatm has covered. Information
+ * only: reading on after the goal is met is never held back.
+ */
+data class KhatmMeters(
+    val todayPages: Double,
+    /** Null without a daily goal. */
+    val dailyPages: Float?,
+    val goalMet: Boolean,
+    val surah: CoverageBar,
+    val juz: CoverageBar,
+    val whole: CoverageBar,
+)
+
 data class ReaderUiState(
     val entry: ReaderEntry,
     val phase: ReaderPhase = ReaderPhase.LOADING,
@@ -162,6 +179,10 @@ data class ReaderUiState(
     val scopeJuz: List<Int> = emptyList(),
     /** Khatm entry: the resume position, and "first unread" when it is elsewhere (§4.6). */
     val resume: AyahId? = null,
+    /** Khatm entry: today's pages and the khatm's bars where the reader is (owner, 2026-12-08). */
+    val khatmMeters: KhatmMeters? = null,
+    /** True for about three seconds after today's pages of the khatm reach its daily goal. */
+    val khatmGoalReached: Boolean = false,
     val firstUnread: AyahId? = null,
     val scrollRequest: ScrollRequest? = null,
     /** Where the player is in this reader; null when nothing is loaded or the audio is another reader's. */
@@ -309,6 +330,8 @@ class ReaderViewModel @AssistedInject constructor(
     private var neededPages: Set<Int> = emptySet()
     private val rankReached = RankReachedDetector()
     private var reachedJob: Job? = null
+    private val khatmGoal = DailyGoalDetector()
+    private var khatmGoalJob: Job? = null
 
     /** Rows on screen, as the list last reported them. */
     private var visibleRows = IntRange.EMPTY
@@ -534,18 +557,45 @@ class ReaderViewModel @AssistedInject constructor(
         }
     }
 
-    /** Khatm reader: where the khatm resumes and where its first unread ayah is. */
+    /**
+     * Khatm reader: where the khatm resumes and where its first unread ayah is, today's pages, and the
+     * bars of the surah and juz on screen.
+     */
     private fun observeKhatmPosition() {
         viewModelScope.launch {
             val progress = withContext(io) { khatmProgress.get() }
-            progress.observe(route.id).filterNotNull().collect { snapshot ->
+            val idx = withContext(io) { index.get() }
+            val place = firstVisible.filterNotNull().map { idx.ref(it).surah to idx.juzOf(it) }.distinctUntilChanged()
+            val covered = _state.map { it.covered }.distinctUntilChanged()
+            combine(progress.observe(route.id).filterNotNull(), place, covered) { snapshot, (surah, juz), ayahs ->
+                val assumed = snapshot.khatm.assumedCoveredUpTo
+                snapshot to KhatmMeters(
+                    todayPages = snapshot.todayPages,
+                    dailyPages = snapshot.khatm.dailyPages,
+                    goalMet = snapshot.todayGoalMet,
+                    surah = KhatmProgress.coverage(idx.surahRange(surah), ayahs, assumed),
+                    juz = KhatmProgress.coverage(idx.juzRange(juz), ayahs, assumed),
+                    whole = snapshot.wholeBar,
+                )
+            }.collect { (snapshot, meters) ->
                 _state.update {
                     it.copy(
                         resume = snapshot.resume,
                         firstUnread = snapshot.firstUnread.takeIf { snapshot.firstUnreadDiffersFromResume },
+                        khatmMeters = meters,
                     )
                 }
+                if (khatmGoal.onDay(snapshot.today, snapshot.todayGoalMet)) showKhatmGoalReached()
             }
+        }
+    }
+
+    private fun showKhatmGoalReached() {
+        khatmGoalJob?.cancel()
+        khatmGoalJob = viewModelScope.launch {
+            _state.update { it.copy(khatmGoalReached = true) }
+            delay(RankReachedDetector.SHOWN_FOR_MILLIS)
+            _state.update { it.copy(khatmGoalReached = false) }
         }
     }
 

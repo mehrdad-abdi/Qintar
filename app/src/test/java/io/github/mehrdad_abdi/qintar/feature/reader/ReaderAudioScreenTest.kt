@@ -21,6 +21,9 @@ import io.github.mehrdad_abdi.qintar.ui.navigation.ReaderRoute
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.onChildren
+import androidx.compose.ui.test.onAllNodesWithText
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -127,5 +130,32 @@ class ReaderAudioScreenTest {
         compose.onNodeWithContentDescription("Audio").performClick()
         compose.onNodeWithText("Play from here").performClick()
         assertEquals(1, player.requests.size)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-xhdpi", fontScale = 1.3f)
+    fun `at the end of the passage the last ayah stands clear of the player, the pill and a download`() {
+        // Owner report 2026-12-08: with the player open the last ayah stayed partly beneath it.
+        val passage = ReaderRoute.random(app.ayah(2, 1).value, app.ayah(2, 40).value)
+        val viewModel = app.readerViewModel(passage, Dispatchers.Unconfined, player = player, downloads = downloads)
+        val bar = app.playerBarViewModel(player, Dispatchers.Unconfined)
+        compose.setContent {
+            QintarTheme { ReaderScreen(passage, onBack = {}, onNavigate = {}, viewModel = viewModel, player = { bar }) }
+        }
+        player.nowAt(passage.origin(), 0, app.ayah(2, 40))
+        player.state.value = player.state.value.copy(reciterId = "ar.alafasy")
+        downloads.state.value = DownloadState.Running(12, 287)
+        compose.waitForIdle()
+
+        // As far down as the list goes.
+        compose.onNodeWithTag(READER_LIST_TAG).performScrollToIndex(viewModel.state.value.model!!.rows.lastIndex)
+        compose.waitForIdle()
+
+        val lastRow = compose.onNodeWithTag(READER_LIST_TAG).onChildren().fetchSemanticsNodes().maxOf { it.boundsInRoot.bottom }
+        val overlayTop = listOf(
+            compose.onNodeWithTag(READER_PLAYER_TAG).fetchSemanticsNode().boundsInRoot.top,
+            compose.onNodeWithText("Downloading audio: 12 of 287").fetchSemanticsNode().boundsInRoot.top,
+        ).min()
+        assertTrue("the last row (bottom $lastRow) is beneath the floating parts (top $overlayTop)", lastRow <= overlayTop)
     }
 }

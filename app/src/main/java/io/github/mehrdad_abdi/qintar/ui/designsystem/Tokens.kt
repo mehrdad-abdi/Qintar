@@ -49,6 +49,11 @@ object Sizes {
     val ring = 224.dp
     val ringShort = 168.dp
 
+    /** The small rings of the khatm reader's meters (today, surah, juz, Quran), and their stroke and tick. */
+    val meterRing = 22.dp
+    val meterStroke = 3.dp
+    val meterIcon = 14.dp
+
     /** Smallest cell of the page grid on the Read tab; the grid fills its width with as many as fit. */
     val pageCell = 64.dp
     val hairline = 1.dp

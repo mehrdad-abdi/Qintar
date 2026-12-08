@@ -303,7 +303,6 @@ private fun KhatmsSection(state: ReadUiState, onNavigate: (Any) -> Unit) {
             for (khatm in state.khatms) {
                 KhatmSummaryCard(
                     item = khatm,
-                    compact = true,
                     onOpen = { onNavigate(KhatmDetailRoute(khatm.id)) },
                     onContinue = { onNavigate(ReaderRoute.khatm(khatm.id)) },
                 )

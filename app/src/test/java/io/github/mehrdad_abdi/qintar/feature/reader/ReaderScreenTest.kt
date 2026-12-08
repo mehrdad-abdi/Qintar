@@ -25,6 +25,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import io.github.mehrdad_abdi.qintar.domain.model.AyahRange
+import io.github.mehrdad_abdi.qintar.domain.model.AyahId
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -207,6 +209,55 @@ class ReaderScreenTest {
         compose.onNodeWithText("Only this ayah").performClick()
 
         assertEquals(listOf(2), app.log.events.map { it.ayahId.value })
+    }
+
+    @Test
+    fun `a khatm reader shows today's pages against the goal, and the surah, juz and Quran it has covered`() {
+        val khatm = runBlocking { app.khatms.start("Ramadan khatm", dailyPages = 2f) }
+        val page1 = app.index.pageRange(1)
+        runBlocking { app.tracker.markRange(page1, ReadContext.Khatm(khatm.id), ReadMethod.BULK, RangeMode.FILL) }
+        open(ReaderRoute.khatm(khatm.id, startAyahId = 1))
+
+        compose.onNodeWithContentDescription("Today, 1 of 2 pages", substring = true).assertExists()
+        compose.onNodeWithContentDescription("Surah, 100%", substring = true).assertExists()
+        compose.onNodeWithContentDescription("Juz, ", substring = true).assertExists()
+        compose.onNodeWithContentDescription("Quran, 0%", substring = true).assertExists()
+        compose.onNodeWithText("Today's pages done").assertDoesNotExist()
+    }
+
+    @Test
+    fun `reaching today's pages celebrates once in the position line, and reading on is never held back`() {
+        val khatm = runBlocking { app.khatms.start("Ramadan khatm", dailyPages = 1f) }
+        val page1 = app.index.pageRange(1)
+        runBlocking { app.tracker.markRange(AyahRange(page1.start, AyahId(page1.end.value - 1)), ReadContext.Khatm(khatm.id), ReadMethod.BULK, RangeMode.FILL) }
+        open(ReaderRoute.khatm(khatm.id))
+        compose.onNodeWithText("Today's pages done").assertDoesNotExist()
+
+        runBlocking { app.tracker.mark(page1.end, ReadContext.Khatm(khatm.id), ReadMethod.TAP) }
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Today's pages done").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Today, 1 of 1 pages", substring = true).assertExists()
+        // The next ayah still ticks as usual.
+        runBlocking { app.tracker.mark(AyahId(page1.end.value + 1), ReadContext.Khatm(khatm.id), ReadMethod.TAP) }
+        assertEquals(page1.size + 1, app.log.events.size)
+    }
+
+    @Test
+    fun `a khatm already done for today opens without a celebration, and one without a goal shows only its pages`() {
+        val done = runBlocking { app.khatms.start("Done", dailyPages = 1f) }
+        runBlocking { app.tracker.markRange(app.index.pageRange(1), ReadContext.Khatm(done.id), ReadMethod.BULK, RangeMode.FILL) }
+        open(ReaderRoute.khatm(done.id))
+        compose.onNodeWithText("Today's pages done").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Today, 1 of 1 pages", substring = true).assertExists()
+    }
+
+    @Test
+    fun `a khatm without a daily goal shows the pages read today and no goal`() {
+        val free = runBlocking { app.khatms.start("Free") }
+        open(ReaderRoute.khatm(free.id))
+        compose.onNodeWithContentDescription("Pages today, 0", substring = true).assertExists()
+        compose.onNodeWithContentDescription("Today, ", substring = true).assertDoesNotExist()
     }
 
     @Test

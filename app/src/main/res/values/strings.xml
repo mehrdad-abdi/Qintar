@@ -104,6 +104,13 @@
     <string name="part_half">½ Hizb %1$s</string>
     <string name="part_three_quarters">¾ Hizb %1$s</string>
     <string name="reader_position">Page %1$s of %2$s · %3$s%%</string>
+    <!-- Khatm reader: the meters under the position line (owner, 2026-12-08). 1: pages read today, 2: the daily goal -->
+    <string name="reader_meter_fraction">%1$s/%2$s</string>
+    <string name="reader_meter_pages_today">Pages today</string>
+    <string name="reader_meter_surah">Surah</string>
+    <string name="reader_meter_juz">Juz</string>
+    <string name="reader_meter_quran">Quran</string>
+    <string name="reader_khatm_goal_done">Today\'s pages done</string>
     <string name="sajda_label">Sajdah</string>
     <string name="ayah_menu_bookmark">Bookmark this ayah</string>
     <string name="ayah_menu_edit_bookmark">Edit its bookmark</string>

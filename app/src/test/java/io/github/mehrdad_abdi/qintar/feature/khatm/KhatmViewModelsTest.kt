@@ -197,7 +197,65 @@ class KhatmViewModelsTest {
 
         read(goal.id, AyahRange.of(1, 40))
         assertTrue("pages read today count toward the goal", withGoal.state.value.snapshot!!.todayGoalFraction!! > 0f)
-        assertEquals(1, withGoal.state.value.recentDays.size)
+        val todayInCalendar = withGoal.state.value.calendar!!.days.single { it.day == app.clock.today() }
+        assertTrue(todayInCalendar.pages > 0.0)
+    }
+
+    @Test
+    fun `the calendar shows the month with each day's pages, the goal and the running balance`() = runTest {
+        val goal = app.khatms.start("Goal", dailyPages = 4f)
+        val detail = app.khatmDetailViewModel(goal.id, main.dispatcher)
+        read(goal.id, AyahRange.of(1, 40))
+
+        val calendar = detail.state.value.calendar!!
+        val today = calendar.days.single { it.day == app.clock.today() }
+        val pages = detail.state.value.snapshot!!.todayPages
+        assertEquals(pages, today.pages, 1e-9)
+        assertEquals(4.0, today.expected!!, 1e-9)
+        assertEquals(pages - 4.0, today.balance!!, 1e-9)
+        assertTrue("the khatm began today", calendar.days.filter { it.day < app.clock.today() }.all { it.expected == null })
+        assertTrue("nothing is expected of a day to come", calendar.days.filter { it.day > app.clock.today() }.all { it.expected == null })
+        assertFalse(calendar.canGoBack)
+        assertFalse(calendar.canGoNext)
+    }
+
+    @Test
+    fun `changing the goal redraws the calendar, and removing it leaves only what was read`() = runTest {
+        val goal = app.khatms.start("Goal", dailyPages = 4f)
+        val detail = app.khatmDetailViewModel(goal.id, main.dispatcher)
+        read(goal.id, AyahRange.of(1, 40))
+        val pages = detail.state.value.snapshot!!.todayPages
+
+        app.khatms.setDailyPages(goal.id, 1f)
+        val today = detail.state.value.calendar!!.days.single { it.day == app.clock.today() }
+        assertEquals(1.0, today.expected!!, 1e-9)
+        assertEquals(pages - 1.0, today.balance!!, 1e-9)
+
+        app.khatms.setDailyPages(goal.id, null)
+        val plain = detail.state.value.calendar!!
+        assertFalse(plain.hasGoal)
+        assertNull(plain.days.single { it.day == app.clock.today() }.balance)
+    }
+
+    @Test
+    fun `the months step from the khatm's first to today's and no further`() = runTest {
+        val today = app.clock.today()
+        app.clock.set(today.minusDays(70).atTime(9, 0))
+        val old = app.khatms.start("Old", dailyPages = 2f)
+        app.clock.set(today.atTime(9, 0))
+        val detail = app.khatmDetailViewModel(old.id, main.dispatcher)
+
+        val last = detail.state.value.calendar!!.month
+        assertTrue(detail.state.value.calendar!!.canGoBack)
+        detail.onNextMonth()
+        assertEquals("never past today's month", last, detail.state.value.calendar!!.month)
+
+        repeat(5) { detail.onPreviousMonth() }
+        val first = detail.state.value.calendar!!
+        assertFalse(first.canGoBack)
+        assertTrue(first.days.any { it.day == old.startedDay })
+        val startDay = first.days.single { it.day == old.startedDay }
+        assertEquals(-2.0, startDay.balance!!, 1e-9)
     }
 
     @Test
