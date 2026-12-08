@@ -215,6 +215,7 @@ Priority: **P0** required for 2.0 · **P1** should ship in 2.0, may slip to 2.1 
 | R-DAT-3 | P0 | No schema change without a tested migration. |
 | R-PLT-1 | P0 | CI on every PR: static checks, unit tests, instrumented tests, build, version bump, upgrade test. |
 | R-PLT-2 | P0 | Merge to `main` builds a signed APK and publishes a GitHub release. |
+| R-PLT-3 | P1 | Every screen works on phones, foldables and tablets, in both orientations, in split screen and in a resizable window, and keeps its state through rotation, folding and resizing (§5.12). |
 
 ### 3.3 Issue traceability
 
@@ -526,7 +527,7 @@ data class BookmarkDraft(val range: AyahRange, val kind: BookmarkKind, val label
 
 ### 5.1 Information architecture
 
-Bottom navigation, four destinations. Settings is reached from the Today top bar.
+Bottom navigation (a navigation rail on windows 600dp wide and wider, §5.12), four destinations. Settings is reached from the Today top bar.
 
 ```
 Today        Read          Bookmarks       Insights
@@ -771,6 +772,60 @@ Short screens on first launch, skippable: the hadith; the language (first, so th
 - Streak-at-risk reminder (optional, default off): fires only if the current streak is at risk at that time.
 - Tapping opens Today. One notification channel per kind, so users can silence one.
 
+### 5.12 Window sizes (R-PLT-3)
+
+Android 16 ignores orientation and resizability limits on screens 600dp wide and wider, and Play
+rates apps on large screens, so every window size is a layout, not an accident. Sizes are those of
+the app's **window** (split screen and free-form windows included), never of the device.
+
+| Window width | Typical window | Navigation | Tab screens |
+|---|---|---|---|
+| Compact, < 600dp | Phone, outer screen of a foldable, half of a split tablet | Bottom bar | One column (as drawn in §5.2–5.7) |
+| Medium, 600–839dp | Tablet in portrait, unfolded foldable in portrait | Navigation rail | One column, at most 640dp, centred |
+| Expanded, ≥ 840dp | Tablet in landscape, unfolded foldable in landscape, phone in landscape | Navigation rail | Two panes |
+
+- **Navigation rail**: the four tabs of §5.1 standing in the middle of the start edge (mirrored in
+  Persian and Arabic), on `surface` with a hairline toward the content. The mini player floats at
+  the bottom of the content, 640dp at most, centred. The rail, like the bar, shows only on the tabs.
+- **Two panes** when the screen has 760dp of its own (an 840dp window less the rail); the whole
+  is at most 1200dp wide, centred, with a 24dp gutter. Each pane scrolls on its own; the screen's
+  title row spans both.
+
+```
+┌──────┬──────────────────────────────────────────────────────────────┐
+│      │ Tuesday 8 December                                       ⚙   │
+│  ☀   │ ┌── 5 parts ───────────────┐  ┌── 7 parts ─────────────────┐ │
+│ Today│ │        ╭───────╮          │  │ Continue khatm             │ │
+│      │ │        │  47   │          │  │ ┌────────────────────────┐ │ │
+│  📖  │ │        ╰───────╯          │  │ │ Ramadan khatm  Page 200│ │ │
+│ Read │ │  ●  ◆  ○  ○  ○  ○  ○      │  │ └────────────────────────┘ │ │
+│      │ │   Today's readings        │  │ Available now              │ │
+│  🔖  │ │ ┌ 12-day streak ────────┐ │  │ ┌────────────────────────┐ │ │
+│      │ │ │ S M T W T F S         │ │  │ │ …                      │ │ │
+│  📊  │ │ └───────────────────────┘ │  │ └────────────────────────┘ │ │
+│      │ └───────────────────────────┘  │ [Browse Quran][Log reading]│ │
+└──────┴──────────────────────────────────────────────────────────────┘
+```
+
+| Screen | Start pane | End pane |
+|---|---|---|
+| Today | Count, ring, rank, ladder, Today's readings, week and streak | Khatm to continue, bookmarks, Browse and Log reading side by side |
+| Read | Continue browsing, Go to and random, khatms | Surah · Juz · Page and the index |
+| Insights | Period, tiles (three to a row), chart, ranks, sources | Calendar, Revisit |
+| Settings | Appearance, Reading, Goal and days | Reminders, Audio, Data, About |
+
+- A window under 480dp tall (a phone in landscape) is **short**: Today's ring shrinks from 224dp to
+  168dp so the rank and ladder stay in view.
+- The surah and juz indexes put two entries on a row when the pane has 600dp; the page grid fills
+  the width with cells of at least 64dp (never fewer than six to a row).
+- **Unchanged at every size:** the Reader (Quran text is easiest to read in one column of at most
+  640dp; the rest of the window stays the paper colour), Bookmarks (its order *is* its content, §12),
+  Khatm and Day detail, editors, Onboarding and sheets keep one column of at most 640dp, centred.
+- **State** survives rotation, folding and resizing: the activity is recreated, so screen state
+  lives in view models and `rememberSaveable`, and the reader keeps its scroll position.
+- Screenshot tests run at 412×915 (phone), 1280×800 (tablet landscape), 800×1280 (tablet
+  portrait) and 891×411 (phone landscape).
+
 ---
 
 ## 6. Visual design system
@@ -820,7 +875,7 @@ Type scale (sp / line height): Display 56/60 semibold (the Today count) · Headl
 - 4dp spacing grid. Screen horizontal margin 20dp. Vertical rhythm between cards 16dp, between sections 28dp.
 - Corner radii: cards and sheets 20dp, inner elements 12dp, chips and pills fully rounded.
 - **No shadows.** Separation comes from the background/surface tone difference and a 1dp `outlineVariant` border. Elevation is used only for the floating today pill and mini player (tonal, level 2).
-- Content max width 640dp, centred, on tablets and landscape.
+- Content max width 640dp, centred; two-pane screens 1200dp (§5.12).
 - Edge-to-edge with correct insets; predictive back supported.
 
 ### 6.4 Rank marks

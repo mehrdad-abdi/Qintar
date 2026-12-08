@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
@@ -18,6 +19,8 @@ import androidx.navigation.compose.rememberNavController
 import io.github.mehrdad_abdi.qintar.HiltTestActivity
 import io.github.mehrdad_abdi.qintar.QintarApp
 import io.github.mehrdad_abdi.qintar.ui.designsystem.QintarTheme
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -144,6 +147,103 @@ class NavigationShellTest {
         compose.waitUntil(WAIT_MILLIS) { compose.onAllNodesWithText("Today").fetchSemanticsNodes().isNotEmpty() }
         tab("Today").assertIsSelected()
         compose.runOnUiThread { check(!navController.popBackStack()) { "onboarding is still on the back stack" } }
+    }
+
+    // ---- Window sizes (§5.12) -----------------------------------------------------------
+
+    private fun assertBar() {
+        compose.onNodeWithTag(NAV_BAR_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(NAV_RAIL_TAG).assertDoesNotExist()
+    }
+
+    private fun assertRail() {
+        compose.onNodeWithTag(NAV_RAIL_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(NAV_BAR_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun `a phone has the bottom bar`() {
+        launch()
+        assertBar()
+    }
+
+    @Test
+    @Config(qualifiers = "w599dp-h960dp")
+    fun `a window just under 600dp still has the bottom bar`() {
+        launch()
+        assertBar()
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h960dp")
+    fun `a window of 600dp has the rail`() {
+        launch()
+        assertRail()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun `a tablet in landscape has the rail and its tabs switch`() {
+        launch()
+        assertRail()
+        tab("Today").assertIsSelected()
+        tab("Insights").performClick()
+        tab("Insights").assertIsSelected()
+        tab("Read").performClick()
+        tab("Read").assertIsSelected()
+    }
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp")
+    fun `a phone in landscape has the rail`() {
+        launch()
+        assertRail()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun `a pushed screen on a wide window has neither rail nor bar, and Back brings the rail back`() {
+        launch()
+        compose.runOnUiThread { navController.navigate(ReaderRoute.khatm(khatmId = 7, startAyahId = 1161)) }
+        compose.waitUntil(WAIT_MILLIS) { compose.onAllNodesWithText("Nothing to read here").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag(NAV_RAIL_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(NAV_BAR_TAG).assertDoesNotExist()
+
+        compose.onNodeWithContentDescription("Back").performClick()
+        assertRail()
+    }
+
+    /** Whether Today stands in two panes: the khatm card beside the day rather than beneath it. */
+    private fun todayHasTwoPanes(): Boolean {
+        compose.waitUntil(WAIT_MILLIS) { compose.onAllNodesWithText("Start a khatm").fetchSemanticsNodes().isNotEmpty() }
+        val readings = compose.onNodeWithText("Today's readings").fetchSemanticsNode().boundsInRoot
+        val khatm = compose.onNodeWithText("Start a khatm").fetchSemanticsNode().boundsInRoot
+        return khatm.left > readings.right
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun `Today on a tablet shows the day beside what to read next, without scrolling`() {
+        launch()
+        assertTrue(todayHasTwoPanes())
+        compose.onNodeWithText("Today's readings").assertIsDisplayed()
+        compose.onNodeWithText("Start a khatm").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h900dp")
+    fun `an 840dp window has two panes beside the rail`() {
+        launch()
+        assertTrue(todayHasTwoPanes())
+    }
+
+    @Test
+    @Config(qualifiers = "w839dp-h900dp")
+    fun `an 839dp window has one column beside the rail`() {
+        launch()
+        assertRail()
+        assertFalse(todayHasTwoPanes())
     }
 
     @Test

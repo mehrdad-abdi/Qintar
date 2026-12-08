@@ -70,6 +70,7 @@ import io.github.mehrdad_abdi.qintar.ui.common.TimeButton
 import io.github.mehrdad_abdi.qintar.ui.common.number
 import io.github.mehrdad_abdi.qintar.ui.common.rememberNotificationGate
 import io.github.mehrdad_abdi.qintar.ui.common.timeText
+import io.github.mehrdad_abdi.qintar.ui.designsystem.LocalScreenLayout
 import io.github.mehrdad_abdi.qintar.ui.designsystem.QCard
 import io.github.mehrdad_abdi.qintar.ui.designsystem.QintarType
 import io.github.mehrdad_abdi.qintar.ui.designsystem.RankLadder
@@ -144,21 +145,43 @@ fun SettingsScreen(
     Column(Modifier.fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.safeDrawing)) {
         ScreenTopBar(stringResource(R.string.screen_settings), onBack)
         if (state.loading) return@Column
-        Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = Spacing.screen, vertical = Spacing.sm)
-                .testTag(SettingsTags.CONTENT),
-            verticalArrangement = Arrangement.spacedBy(Spacing.betweenSections),
-        ) {
+        val sections = Arrangement.spacedBy(Spacing.betweenSections)
+        val first: @Composable ColumnScope.() -> Unit = {
             AppearanceSection(state.prefs, viewModel)
             ReadingSection(state.prefs, viewModel)
             GoalSection(state.prefs, viewModel)
+        }
+        val second: @Composable ColumnScope.() -> Unit = {
             RemindersSection(state.prefs, viewModel)
             AudioSection(state.prefs, state.audioBytes, viewModel)
             DataSection(state.prefs.legacyMigrationState, state.retrying, state.legacyDataPresent, viewModel, backupViewModel)
             AboutSection(onOpenLicences = { onNavigate(LicencesRoute) }, onOpenDiagnostics = { onNavigate(io.github.mehrdad_abdi.qintar.ui.navigation.DiagnosticsRoute) })
+        }
+        if (LocalScreenLayout.current.twoPanes) {
+            // A wide window (§5.12): the sections in two columns, scrolling together.
+            Row(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = Spacing.screen, vertical = Spacing.sm)
+                    .testTag(SettingsTags.CONTENT),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.gutter),
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = sections, content = first)
+                Column(Modifier.weight(1f), verticalArrangement = sections, content = second)
+            }
+        } else {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = Spacing.screen, vertical = Spacing.sm)
+                    .testTag(SettingsTags.CONTENT),
+                verticalArrangement = sections,
+            ) {
+                first()
+                second()
+            }
         }
     }
     BackupDialogs(backupViewModel)

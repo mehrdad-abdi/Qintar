@@ -50,6 +50,8 @@ import io.github.mehrdad_abdi.qintar.ui.common.dateText
 import io.github.mehrdad_abdi.qintar.ui.common.number
 import io.github.mehrdad_abdi.qintar.ui.common.pagesText
 import io.github.mehrdad_abdi.qintar.ui.common.surahName
+import io.github.mehrdad_abdi.qintar.ui.designsystem.LocalScreenLayout
+import io.github.mehrdad_abdi.qintar.ui.designsystem.TwoPanes
 import io.github.mehrdad_abdi.qintar.ui.designsystem.DayBarChart
 import io.github.mehrdad_abdi.qintar.ui.designsystem.DayBarUi
 import io.github.mehrdad_abdi.qintar.ui.designsystem.EmptyState
@@ -97,52 +99,108 @@ fun InsightsScreen(onNavigate: (route: Any) -> Unit, viewModel: InsightsViewMode
 @Composable
 internal fun InsightsContent(state: InsightsUiState, viewModel: InsightsViewModel, onNavigate: (Any) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(colors.background)
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-            .verticalScroll(rememberScrollState())
-            .testTag(INSIGHTS_CONTENT_TAG),
-    ) {
-        Text(
-            stringResource(R.string.tab_insights),
-            style = QintarType.Title,
-            color = colors.onSurface,
-            modifier = Modifier.padding(start = Spacing.screen, end = Spacing.screen, top = Spacing.md),
-        )
+    val insets = Modifier
+        .fillMaxSize()
+        .background(colors.background)
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+    val onDay: (LocalDate) -> Unit = { onNavigate(DayDetailRoute(it.toString())) }
+    if (LocalScreenLayout.current.twoPanes) {
+        // A wide window (§5.12): the period's figures beside the calendar and Revisit.
+        Column(insets) {
+            InsightsTitle()
+            if (state.loading) return@Column
+            TwoPanes(
+                Modifier.fillMaxSize().padding(horizontal = Spacing.screen),
+                startWeight = 1f,
+                endWeight = 1f,
+                start = { pane ->
+                    Column(
+                        pane.verticalScroll(rememberScrollState()).padding(vertical = Spacing.sm).testTag(INSIGHTS_CONTENT_TAG),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.betweenCards),
+                    ) {
+                        PeriodParts(state, viewModel, onNavigate, onDay, tilesPerRow = 3)
+                        Spacer(Modifier.size(Spacing.lg))
+                    }
+                },
+                end = { pane ->
+                    Column(
+                        pane.verticalScroll(rememberScrollState()).padding(vertical = Spacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.betweenCards),
+                    ) {
+                        CalendarAndRevisit(state, viewModel, onNavigate, onDay)
+                        Spacer(Modifier.size(Spacing.lg))
+                    }
+                },
+            )
+        }
+        return
+    }
+    Column(insets.verticalScroll(rememberScrollState()).testTag(INSIGHTS_CONTENT_TAG)) {
+        InsightsTitle()
         if (state.loading) return@Column
         Column(
             Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.sm),
             verticalArrangement = Arrangement.spacedBy(Spacing.betweenCards),
         ) {
-            if (state.isNewUser) {
-                EmptyState(
-                    title = stringResource(R.string.insights_empty_title),
-                    message = stringResource(R.string.insights_empty_message),
-                    icon = Icons.Outlined.BarChart,
-                    actionLabel = stringResource(R.string.insights_empty_action),
-                    onAction = { onNavigate(ReadRoute) },
-                )
-            } else {
-                PeriodSwitch(state.period, viewModel::onPeriod)
-                OverviewSection(state, onDay = { onNavigate(DayDetailRoute(it.toString())) })
-                RankDistributionSection(state)
-                SourceSection(state.sources)
-            }
-            state.calendar?.let { calendar ->
-                CalendarSection(
-                    calendar = calendar,
-                    onPrevious = viewModel::onPreviousMonth,
-                    onNext = viewModel::onNextMonth,
-                    onDay = { onNavigate(DayDetailRoute(it.toString())) },
-                )
-            }
-            if (!state.isNewUser) {
-                RevisitSection(state.revisit, viewModel::onToggleRevisit, onBookmark = { onNavigate(ReaderRoute.bookmark(it)) })
-            }
+            PeriodParts(state, viewModel, onNavigate, onDay, tilesPerRow = 2)
+            CalendarAndRevisit(state, viewModel, onNavigate, onDay)
             Spacer(Modifier.size(Spacing.lg))
         }
+    }
+}
+
+@Composable
+private fun InsightsTitle() {
+    Text(
+        stringResource(R.string.tab_insights),
+        style = QintarType.Title,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.padding(start = Spacing.screen, end = Spacing.screen, top = Spacing.md),
+    )
+}
+
+/** The chosen period: its tiles, chart, ranks and sources; or, before any reading, the way to start. */
+@Composable
+private fun PeriodParts(
+    state: InsightsUiState,
+    viewModel: InsightsViewModel,
+    onNavigate: (Any) -> Unit,
+    onDay: (LocalDate) -> Unit,
+    tilesPerRow: Int,
+) {
+    if (state.isNewUser) {
+        EmptyState(
+            title = stringResource(R.string.insights_empty_title),
+            message = stringResource(R.string.insights_empty_message),
+            icon = Icons.Outlined.BarChart,
+            actionLabel = stringResource(R.string.insights_empty_action),
+            onAction = { onNavigate(ReadRoute) },
+        )
+        return
+    }
+    PeriodSwitch(state.period, viewModel::onPeriod)
+    OverviewSection(state, onDay, tilesPerRow)
+    RankDistributionSection(state)
+    SourceSection(state.sources)
+}
+
+@Composable
+private fun CalendarAndRevisit(
+    state: InsightsUiState,
+    viewModel: InsightsViewModel,
+    onNavigate: (Any) -> Unit,
+    onDay: (LocalDate) -> Unit,
+) {
+    state.calendar?.let { calendar ->
+        CalendarSection(
+            calendar = calendar,
+            onPrevious = viewModel::onPreviousMonth,
+            onNext = viewModel::onNextMonth,
+            onDay = onDay,
+        )
+    }
+    if (!state.isNewUser) {
+        RevisitSection(state.revisit, viewModel::onToggleRevisit, onBookmark = { onNavigate(ReaderRoute.bookmark(it)) })
     }
 }
 
@@ -170,7 +228,7 @@ private fun PeriodSwitch(period: InsightsPeriod, onPeriod: (InsightsPeriod) -> U
 // ---- overview ---------------------------------------------------------------------------------------------
 
 @Composable
-internal fun OverviewSection(state: InsightsUiState, onDay: (LocalDate) -> Unit) {
+internal fun OverviewSection(state: InsightsUiState, onDay: (LocalDate) -> Unit, tilesPerRow: Int = 2) {
     val summary = state.summary
     val tiles = buildList {
         add(formatNumber(summary.totalAyahs) to stringResource(R.string.insights_total))
@@ -194,10 +252,10 @@ internal fun OverviewSection(state: InsightsUiState, onDay: (LocalDate) -> Unit)
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-        tiles.chunked(2).forEach { row ->
+        tiles.chunked(tilesPerRow).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 row.forEach { (value, label) -> StatTile(value, label, Modifier.weight(1f)) }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
+                repeat(tilesPerRow - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }

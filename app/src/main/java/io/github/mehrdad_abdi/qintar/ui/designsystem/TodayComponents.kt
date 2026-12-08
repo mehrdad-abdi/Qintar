@@ -67,7 +67,7 @@ import io.github.mehrdad_abdi.qintar.R
 fun ProgressRing(
     progress: Float,
     modifier: Modifier = Modifier,
-    size: Dp = 224.dp,
+    size: Dp = Sizes.ring,
     strokeWidth: Dp = 12.dp,
     contentDescription: String? = null,
     content: @Composable BoxScope.() -> Unit = {},
