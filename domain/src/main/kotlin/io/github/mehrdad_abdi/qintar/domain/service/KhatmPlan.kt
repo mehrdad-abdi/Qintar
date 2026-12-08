@@ -14,8 +14,8 @@ data class KhatmPlanDay(
     /** The daily goal, on a day the khatm was under way; null without a goal or outside its span. */
     val expected: Double?,
     /**
-     * Pages read minus pages asked for, from the start day through [day]: above zero ahead of the
-     * goal, below it short of it. Null where [expected] is null.
+     * Pages read minus pages asked for, from the start day (or the day the count was started again)
+     * through [day]: above zero ahead of the goal, below it short of it. Null where [expected] is null, and before the day the count was started again.
      */
     val balance: Double?,
 )
@@ -23,7 +23,9 @@ data class KhatmPlanDay(
 /**
  * The khatm calendar's numbers, derived when shown and never stored. The goal of today applies to every
  * day, past ones included, so changing it changes the whole calendar (owner, 2026-12-08). A khatm is
- * under way from its start day through today, or through the day it was completed.
+ * under way from its start day through today or the day it was completed. Its balance runs from the
+ * start day, or from [Khatm.countFrom] when the count was started again: days before that keep their
+ * pages and goal but carry no balance.
  */
 object KhatmPlan {
     fun days(
@@ -36,7 +38,8 @@ object KhatmPlan {
     ): List<KhatmPlanDay> {
         val pagesOn = days.associate { it.day to it.pages }
         val goal = khatm.dailyPages?.toDouble()
-        val start = khatm.startedDay
+        // The count runs from the start day, or from where the user started it again (owner, 2026-12-09).
+        val start = khatm.countFrom?.let { maxOf(it, khatm.startedDay) } ?: khatm.startedDay
         val end = minOf(completedDay ?: today, today)
 
         // The balance carried into [from]: everything since the start day before it.
@@ -51,9 +54,10 @@ object KhatmPlan {
         var day = from
         while (day <= to) {
             val pages = pagesOn[day] ?: 0.0
-            val underWay = goal != null && day >= start && day <= end
-            if (underWay) balance += pages - goal!!
-            result += KhatmPlanDay(day, pages, if (underWay) goal else null, if (underWay) balance else null)
+            val underWay = goal != null && day >= khatm.startedDay && day <= end
+            val counted = underWay && day >= start
+            if (counted) balance += pages - goal!!
+            result += KhatmPlanDay(day, pages, if (underWay) goal else null, if (counted) balance else null)
             day = day.plusDays(1)
         }
         return result

@@ -138,7 +138,8 @@ class BackupManager @Inject constructor(
         val khatmIds = data.khatms.associate { khatm ->
             // The start day is left out: a carry-over from v1 that is repeated on a later day dates a
             // khatm without readings "today", and it is still the same khatm.
-            val same = freeKhatms.firstOrNull { it.copy(id = khatm.id, startedDay = khatm.startedDay) == khatm }
+            // The count's restart day is left out too: a khatm restarted since it was exported is the same khatm.
+            val same = freeKhatms.firstOrNull { it.copy(id = khatm.id, startedDay = khatm.startedDay, countFrom = khatm.countFrom) == khatm }
             khatm.id to if (same != null) {
                 freeKhatms.remove(same)
                 reused++

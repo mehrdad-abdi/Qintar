@@ -86,4 +86,11 @@
     <string name="khatm_calendar_on_goal">على الهدف</string>
     <string name="khatm_balance_ahead">⁦+%1$s⁩</string>
     <string name="khatm_balance_short">⁦−%1$s⁩</string>
+    <string name="khatm_action_restart_count">بدء العدّ من جديد</string>
+    <string name="khatm_action_count_from_start">العدّ من بداية الختمة</string>
+    <string name="khatm_restart_title">بدء العدّ من جديد ابتداءً من اليوم؟</string>
+    <string name="khatm_restart_message">من اليوم يقيس التقويم هذه الختمة بهدفها اليومي من جديد، بما بقي منها. تحتفظ الأيام السابقة بالصفحات التي قرأتها، لكنها لا تُحسب بعد الآن متقدمة أو متأخرة. لا تتغير أي قراءة، ويمكنك العودة إلى العدّ من البداية من القائمة.</string>
+    <string name="khatm_restart_confirm">ابدأ من جديد</string>
+    <string name="khatm_calendar_legend_restarted">كل يوم: الصفحات المقروءة / الهدف اليومي. وتحتها: الصفحات المتقدمة على الهدف (+) أو الباقية للقراءة (−) منذ بدء العدّ من جديد في %1$s (اليوم المسطَّر).</string>
+    <string name="khatm_count_starts_here">يبدأ العدّ من جديد هنا</string>
 </resources>

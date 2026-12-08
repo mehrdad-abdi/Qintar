@@ -238,6 +238,54 @@ class KhatmViewModelsTest {
     }
 
     @Test
+    fun `a khatm behind its goal can start the count again from today, and go back to counting from the start`() = runTest {
+        val today = app.clock.today()
+        app.clock.set(today.minusDays(10).atTime(9, 0))
+        val late = app.khatms.start("Late", dailyPages = 4f)
+        app.clock.set(today.atTime(9, 0))
+        val detail = app.khatmDetailViewModel(late.id, main.dispatcher)
+
+        assertTrue(detail.state.value.canRestartCount)
+        assertTrue("ten days without reading", detail.state.value.calendar!!.behind)
+        assertEquals(-44.0, detail.state.value.calendar!!.days.single { it.day == today }.balance!!, 1e-9)
+
+        detail.onDialog(KhatmDetailDialog.RESTART_COUNT)
+        detail.onRestartCount()
+        val restarted = detail.state.value.calendar!!
+        assertNull(detail.state.value.dialog)
+        assertEquals(today, restarted.countFrom)
+        assertEquals("only today counts", -4.0, restarted.days.single { it.day == today }.balance!!, 1e-9)
+        assertTrue("earlier days keep only their pages", restarted.days.filter { it.day < today }.all { it.balance == null })
+
+        assertFalse("a restart today leaves nothing behind", restarted.behind)
+
+        detail.onCountFromStart()
+        assertNull(detail.state.value.calendar!!.countFrom)
+        assertTrue(detail.state.value.calendar!!.behind)
+    }
+
+    @Test
+    fun `a morning with today's pages still to read is not behind`() = runTest {
+        val today = app.clock.today()
+        app.clock.set(today.minusDays(1).atTime(9, 0))
+        val k = app.khatms.start("On time", dailyPages = 1f)
+        read(k.id, app.index.pageRange(1))
+        app.clock.set(today.atTime(8, 0))
+        val detail = app.khatmDetailViewModel(k.id, main.dispatcher)
+
+        assertTrue("today's balance is short until the day's pages are read", detail.state.value.calendar!!.days.single { it.day == today }.balance!! < 0)
+        assertFalse(detail.state.value.calendar!!.behind)
+    }
+
+    @Test
+    fun `without a goal, or when complete, there is no count to start again`() = runTest {
+        val plain = app.khatms.start("Plain")
+        val detail = app.khatmDetailViewModel(plain.id, main.dispatcher)
+        assertFalse(detail.state.value.canRestartCount)
+        assertFalse(detail.state.value.calendar!!.behind)
+    }
+
+    @Test
     fun `the months step from the khatm's first to today's and no further`() = runTest {
         val today = app.clock.today()
         app.clock.set(today.minusDays(70).atTime(9, 0))

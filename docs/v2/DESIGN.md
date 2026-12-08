@@ -424,6 +424,7 @@ data class Khatm(
     val dailyPages: Float?,           // optional goal, e.g. 4 pages a day. A guide only.
     val assumedCoveredUpTo: Int,      // AyahId; 0 = none. Ayahs 1..this count as covered without events.
     val completedAt: Instant?,
+    val countFrom: LocalDate? = null, // the day the calendar's running balance starts again; null = startedDay
 )
 ```
 
@@ -439,7 +440,7 @@ Derived, never stored:
   - *Current surah* — covered ayahs of the surah containing the resume position ÷ its ayah count.
   - *Current juz* — the same for the juz containing the resume position.
   - *Whole Quran* — coverage ÷ 6236.
-- **Pace**: with a daily goal, projected finish = today + remaining pages ÷ `dailyPages`. Without one, use the average of the last 7 active days. *Decision (owner):* the goal is not strict — it never blocks reading, never produces a "behind" warning or a notification of its own. *Amended (owner, 2026-12-08):* the khatm calendar (§5.5) shows a small running balance per day, pages read minus pages asked since the start; below zero it stays in the same quiet ink as any number, with no warning word, colour or notification.
+- **Pace**: with a daily goal, projected finish = today + remaining pages ÷ `dailyPages`. Without one, use the average of the last 7 active days. *Decision (owner):* the goal is not strict — it never blocks reading, never produces a "behind" warning or a notification of its own. *Amended (owner, 2026-12-08):* the khatm calendar (§5.5) shows a small running balance per day, pages read minus pages asked since the start; below zero it stays in the same quiet ink as any number, with no warning word, colour or notification. *Amended (owner, 2026-12-09):* **Start the count again.** A user far behind may restart the balance from today, "as if the plan began now with what is left" (like a rebase: no reading changes). It sets `countFrom` = today; only the latest restart is kept, and **Count from the start** clears it. Days before `countFrom` keep their pages and goal ("3/4") but carry no balance; the restart day is underlined and the legend names it. The action is in the detail's menu while the khatm has a goal and is in progress, and is also offered under the calendar while the balance through yesterday is below zero (today is left out: its goal is asked of the whole day). Confirmed by a dialog that says no reading changes.
 
 `assumedCoveredUpTo` exists for two cases: a user who installs mid-khatm ("I am already at juz 12"), and v1 migration, which knows only the last page (§7.11). *Decision:* one integer instead of synthetic events, so day counts are never polluted by readings that did not happen on a known day.
 
@@ -689,7 +690,7 @@ Opened by tapping the ayah text (not the meta line).
 
 - **Khatm list** (top of Read, and the khatm list screen): every active khatm as the same card — name, page, the four progress bars of §4.6 as Today shows them (Today only with a goal; the goal shows there as "2 of 4 pages"), Continue (owner, 2026-12-08). Finished khatms stay a one-line card. "New khatm". Link to finished khatms.
 - **New khatm** sheet: name / goal (pre-filled "Khatm 2"), "Start from" (beginning, or pick a position → sets `assumedCoveredUpTo`), optional pages per day with the projected finish date shown live.
-- **Khatm detail**: the four progress bars; position; started; daily goal and projected finish; a 30-juz strip showing coverage per juz; **Daily readings**, a month calendar (R-KHT-3; owner, 2026-12-08, in place of the list of recent days) in the chosen calendar system and week start, stepping between the khatm's first and last month: each day shows the pages read over the daily goal ("6/4") and, beneath, the running balance since the start ("+2", "−3", "0"; ahead in the accent colour, short of it in the ordinary quiet ink). Everything is derived when shown (`KhatmPlan`), with today's goal applied to every day, so changing the goal redraws past days too. Days before the start, after today and after completion expect nothing; without a goal a day shows only the pages read. A legend under the grid says what the numbers are; actions: Continue, First unread, Rename, Change daily goal, Delete (confirmation explains that the readings stay in history).
+- **Khatm detail**: the four progress bars; position; started; daily goal and projected finish; a 30-juz strip showing coverage per juz; **Daily readings**, a month calendar (R-KHT-3; owner, 2026-12-08, in place of the list of recent days) in the chosen calendar system and week start, stepping between the khatm's first and last month: each day shows the pages read over the daily goal ("6/4") and, beneath, the running balance since the start ("+2", "−3", "0"; ahead in the accent colour, short of it in the ordinary quiet ink). Everything is derived when shown (`KhatmPlan`), with today's goal applied to every day, so changing the goal redraws past days too. Days before the start, after today and after completion expect nothing; without a goal a day shows only the pages read. A legend under the grid says what the numbers are; actions: Continue, First unread, Rename, Change daily goal, Start the count again / Count from the start (§4.6, owner 2026-12-09), Delete (confirmation explains that the readings stay in history).
 - **Completion** screen as in §4.6.
 
 ### 5.6 Bookmarks
@@ -1053,7 +1054,8 @@ CREATE TABLE khatm (
   daily_pages REAL,                              -- optional goal
   assumed_covered_up_to INTEGER NOT NULL DEFAULT 0,
   completed_at INTEGER,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  count_from INTEGER                             -- epoch day the balance starts again; version 2 (2.2.0)
 );
 
 CREATE TABLE bookmark_group (
@@ -1177,7 +1179,7 @@ One JSON file, `qintar-backup-YYYYMMDD.json`, through the system file picker (no
   "app": { "versionName": "2.0.0", "versionCode": 200 },
   "prefs": { "...": "user-facing preferences only" },
   "khatms": [ { "id": 1, "name": "…", "startedDay": "2026-10-01", "dailyPages": 4.0,
-               "assumedCoveredUpTo": 0, "completedAt": null } ],
+               "assumedCoveredUpTo": 0, "completedAt": null, "countFrom": null } ],
   "groups": [ { "id": 2, "name": "Friday", "description": null,
                 "schedule": { "days": ["FRIDAY"], "window": null }, "sortIndex": 1 } ],
   "bookmarks": [ { "id": 7, "start": 2158, "end": 2267, "kind": "SURAH", "label": null, "description": "…",

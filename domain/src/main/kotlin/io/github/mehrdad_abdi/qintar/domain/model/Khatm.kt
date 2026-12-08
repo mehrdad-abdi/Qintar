@@ -14,6 +14,11 @@ data class Khatm(
     /** AyahId value; 0 = none. Ayahs 1..this count as covered without events. */
     val assumedCoveredUpTo: Int,
     val completedAt: Instant?,
+    /**
+     * The day the calendar's running count starts again (owner, 2026-12-09); null = from [startedDay].
+     * Only the latest restart is kept. A choice of the user, not a count: nothing derived is stored.
+     */
+    val countFrom: LocalDate? = null,
 ) {
     init {
         require(assumedCoveredUpTo in 0..Quran.AYAH_COUNT) { "assumedCoveredUpTo out of range: $assumedCoveredUpTo" }

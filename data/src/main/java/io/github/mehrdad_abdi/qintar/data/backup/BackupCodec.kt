@@ -109,6 +109,8 @@ class BackupCodec @Inject constructor() {
                     put("dailyPages", k.dailyPages)
                     put("assumedCoveredUpTo", k.assumedCoveredUpTo)
                     put("completedAt", k.completedAt?.toString())
+                    // Added in 2.2.0; older files have none and count from the start.
+                    put("countFrom", k.countFrom?.toString())
                 },
             )
         }
@@ -265,6 +267,7 @@ class BackupCodec @Inject constructor() {
                 dailyPages = k.primitive("dailyPages")?.let { it.floatOrNull ?: throw Malformed("khatm dailyPages") },
                 assumedCoveredUpTo = k.primitive("assumedCoveredUpTo")?.let { it.intOrNull ?: throw Malformed("khatm assumedCoveredUpTo") } ?: 0,
                 completedAt = k.text("completedAt")?.let(Instant::parse),
+                countFrom = k.text("countFrom")?.let(LocalDate::parse),
             )
         }
         val groups = root.objects("groups").map { g ->

@@ -184,6 +184,7 @@ class RoomKhatmStore @Inject constructor(private val dao: KhatmDao) : KhatmStore
             assumedCoveredUpTo = khatm.assumedCoveredUpTo,
             completedAt = khatm.completedAt?.toEpochMilli(),
             createdAt = createdAt.toEpochMilli(),
+            countFrom = khatm.countFrom?.toEpochDay(),
         ),
     )
 
@@ -194,6 +195,7 @@ class RoomKhatmStore @Inject constructor(private val dao: KhatmDao) : KhatmStore
         dailyPages = khatm.dailyPages,
         assumedCoveredUpTo = khatm.assumedCoveredUpTo,
         completedAt = khatm.completedAt?.toEpochMilli(),
+        countFrom = khatm.countFrom?.toEpochDay(),
     )
 
     override suspend fun delete(id: Long) = dao.delete(id)
@@ -279,6 +281,7 @@ private fun KhatmEntity.toModel() = Khatm(
     dailyPages = dailyPages,
     assumedCoveredUpTo = assumedCoveredUpTo,
     completedAt = completedAt?.let(Instant::ofEpochMilli),
+    countFrom = countFrom?.let(LocalDate::ofEpochDay),
 )
 
 /** Bit 0 = Monday … bit 6 = Sunday (§7.5). */

@@ -355,6 +355,21 @@ class BackupTest {
     }
 
     @Test
+    fun `a khatm restarted since its export, or in it, is the same khatm and keeps the device's count, and Replace restores the file's`() = runTest {
+        val p = populate(source)
+        val before = source.backup.export()
+        source.khatms.restartCount(p.khatm)
+
+        source.backup.import(before, ImportMode.MERGE)
+        assertEquals("not added twice", 1, source.khatmStore.khatms().size)
+        assertEquals(source.clock.today(), source.khatmStore.khatms().single().countFrom)
+
+        val target = DomainFixture()
+        target.backup.import(source.backup.export(), ImportMode.REPLACE)
+        assertEquals(source.clock.today(), target.khatmStore.khatms().single().countFrom)
+    }
+
+    @Test
     fun `merge keeps the device's preferences`() = runTest {
         source.prefs.update { it.copy(quranFontSp = 40) }
         val data = source.backup.export()

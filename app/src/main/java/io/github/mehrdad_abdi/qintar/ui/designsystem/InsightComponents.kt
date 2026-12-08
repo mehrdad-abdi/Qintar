@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -289,6 +290,8 @@ data class KhatmDayUi(
     /** The balance is above zero: it takes the accent; otherwise it stays neutral, never a warning. */
     val ahead: Boolean = false,
     val isToday: Boolean = false,
+    /** The day the count was started again: its number stands out in the accent colour. */
+    val countStart: Boolean = false,
     /** "3 December, 3 of 4 pages, 2 pages ahead". */
     val contentDescription: String = dayLabel,
 )
@@ -315,8 +318,9 @@ fun KhatmMonthGrid(weekdayLabels: List<String>, leadingBlanks: Int, days: List<K
         Text(
             day.dayLabel,
             style = QintarType.Caption.copy(fontFeatureSettings = "tnum"),
-            fontWeight = if (day.isToday) FontWeight.SemiBold else FontWeight.Normal,
-            color = quiet,
+            fontWeight = if (day.isToday || day.countStart) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (day.countStart && !day.isToday) colors.primary else quiet,
+            textDecoration = if (day.countStart) TextDecoration.Underline else null,
         )
         Text(
             day.pages.orEmpty(),

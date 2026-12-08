@@ -24,8 +24,8 @@ import org.junit.runner.RunWith
 
 /**
  * The baseline for every future migration: version 1 as exported to `data/schemas/` is a database the
- * current code opens and reads. When version 2 arrives, its test starts from `helper.createDatabase(…, 1)`
- * exactly as [aPopulatedVersion1DatabaseOpensWithItsRowsIntact] does and adds `runMigrationsAndValidate`.
+ * current code opens and reads, through the migrations. Each later version has a test that starts from
+ * `helper.createDatabase(…, 1)` and runs `runMigrationsAndValidate`.
  */
 @RunWith(AndroidJUnit4::class)
 class QintarDatabaseSchemaTest {
@@ -100,6 +100,35 @@ class QintarDatabaseSchemaTest {
             val khatm = stores.khatms.khatm(1)!!
             assertEquals(4.0f, khatm.dailyPages)
             assertEquals(7, khatm.assumedCoveredUpTo)
+        } finally {
+            db.close()
+        }
+    }
+
+    /** Version 2 (2.2.0): `khatm.count_from`, the day a khatm's running count starts again (owner, 2026-12-09). */
+    @Test
+    fun version1MigratesTo2KeepingEveryRowAndCountingKhatmsFromTheirStart() = runTest {
+        helper.createDatabase(name, 1).use { it.seedVersion1() }
+
+        helper.runMigrationsAndValidate(name, 2, true, *QintarDatabase.MIGRATIONS).use { db ->
+            db.query("SELECT count_from FROM khatm WHERE id = 1").use { c ->
+                assertTrue(c.moveToFirst())
+                assertTrue("an existing khatm counts from its start", c.isNull(0))
+            }
+        }
+
+        val db = QintarDatabase.create(context, name)
+        try {
+            val stores = roomStores(db)
+            assertEquals(3, stores.log.allEvents().size)
+            assertEquals(1, stores.bookmarks.bookmarks().size)
+            val khatm = stores.khatms.khatm(1)!!
+            assertEquals(LocalDate.ofEpochDay(20740), khatm.startedDay)
+            assertNull(khatm.countFrom)
+
+            val restart = LocalDate.of(2026, 12, 9)
+            stores.khatms.update(khatm.copy(countFrom = restart))
+            assertEquals(restart, stores.khatms.khatm(1)!!.countFrom)
         } finally {
             db.close()
         }

@@ -39,7 +39,7 @@ import kotlinx.coroutines.withContext
 enum class KhatmDetailPhase { LOADING, READY, NOT_FOUND }
 
 /** A dialog the detail screen is showing. */
-enum class KhatmDetailDialog { RENAME, DAILY_GOAL, DELETE }
+enum class KhatmDetailDialog { RENAME, DAILY_GOAL, DELETE, RESTART_COUNT }
 
 data class KhatmDetailUiState(
     val phase: KhatmDetailPhase = KhatmDetailPhase.LOADING,
@@ -64,6 +64,9 @@ data class KhatmDetailUiState(
     val completion: KhatmCompletion? get() = snapshot?.completion
     val isComplete: Boolean get() = snapshot?.isComplete == true
 
+    /** "Start the count again" needs a goal to count against and a khatm still in progress. */
+    val canRestartCount: Boolean get() = dailyPages != null && !isComplete
+
     /** The "today" bar exists only for a khatm with a goal, and only while it is in progress. */
     val showTodayBar: Boolean get() = dailyPages != null && !isComplete
 }
@@ -79,6 +82,13 @@ data class KhatmCalendar(
     /** The week-start setting; the screen resolves "System" from the locale. */
     val weekStart: WeekStart,
     val hasGoal: Boolean,
+    /** The day the count was started again (owner, 2026-12-09); null = from the start. */
+    val countFrom: LocalDate?,
+    /**
+     * Behind the goal through yesterday: the calendar offers to start the count again. Today is left
+     * out, since its goal is asked of the whole day and would make every morning look behind.
+     */
+    val behind: Boolean,
     val canGoBack: Boolean,
     val canGoNext: Boolean,
 )
@@ -146,12 +156,17 @@ class KhatmDetailViewModel @AssistedInject constructor(
         val shown = requested?.takeIf { !changed && it in first..last } ?: last
         val from = chosen.firstDay(shown)
         val to = chosen.lastDay(shown)
+        val completedDay = snapshot.completion?.completedDay
+        val yesterday = today.minusDays(1)
+        val balanceYesterday = KhatmPlan.days(snapshot.khatm, snapshot.days, yesterday, yesterday, today, completedDay).single().balance
         return KhatmCalendar(
             month = shown,
-            days = KhatmPlan.days(snapshot.khatm, snapshot.days, from, to, today, snapshot.completion?.completedDay),
+            days = KhatmPlan.days(snapshot.khatm, snapshot.days, from, to, today, completedDay),
             today = today,
             weekStart = p.weekStart,
             hasGoal = snapshot.khatm.dailyPages != null,
+            countFrom = snapshot.khatm.countFrom,
+            behind = (balanceYesterday ?: 0.0) < -BEHIND_EPSILON,
             canGoBack = shown > first,
             canGoNext = shown < last,
         )
@@ -194,6 +209,15 @@ class KhatmDetailViewModel @AssistedInject constructor(
         onDialog(null)
     }
 
+    /** "Start the count again" (owner, 2026-12-09), after the confirmation: the balance runs from today. */
+    fun onRestartCount() {
+        onDialog(null)
+        act { khatms.restartCount(route.khatmId) }
+    }
+
+    /** "Count from the start": takes the restart back. */
+    fun onCountFromStart() = act { khatms.countFromStart(route.khatmId) }
+
     /** Removes the khatm only; the readings stay in the log. The screen leaves when the khatm is gone. */
     fun onDelete() {
         onDialog(null)
@@ -209,6 +233,9 @@ class KhatmDetailViewModel @AssistedInject constructor(
         }
     }
 }
+
+/** A balance this far below zero is behind; fractional pages leave dust. */
+private const val BEHIND_EPSILON = 0.05
 
 /** Date helper kept next to the model: the day a khatm started. */
 val KhatmDetailUiState.startedDay: LocalDate? get() = snapshot?.khatm?.startedDay

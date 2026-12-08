@@ -49,6 +49,15 @@ class KhatmManager @Inject constructor(
         edit(id) { it.copy(dailyPages = dailyPages) }
     }
 
+    /**
+     * "Start the count again" (owner, 2026-12-09): the calendar's running balance counts from today, as
+     * if the plan began now with what is left. Readings are untouched; a later restart replaces it.
+     */
+    suspend fun restartCount(id: Long) = edit(id) { it.copy(countFrom = clock.today()) }
+
+    /** "Count from the start": takes a restart back. */
+    suspend fun countFromStart(id: Long) = edit(id) { it.copy(countFrom = null) }
+
     /** Removes the khatm only. Its readings stay in the log and in every day total (§4.2). */
     suspend fun delete(id: Long) {
         khatms.delete(id)

@@ -158,28 +158,42 @@ class FeatureScreenshotTest(private val language: String, private val dark: Bool
     @Test
     fun khatmDetailCalendar() {
         // Owner, 2026-12-08: a week of uneven reading against 4 pages a day, scrolled to the calendar.
-        val khatm = runBlocking {
-            val khatm = app.khatms.start("Ramadan khatm", dailyPages = 4f)
-            val context = ReadContext.Khatm(khatm.id)
-            var page = 1
-            for (pages in listOf(4, 6, 0, 2, 4, 8, 3)) {
-                if (pages > 0) {
-                    val range = AyahRange(app.index.pageRange(page).start, app.index.pageRange(page + pages - 1).end)
-                    app.tracker.markRange(range, context, ReadMethod.BULK, RangeMode.FILL)
-                    page += pages
-                }
-                app.clock.advanceDays(1)
-            }
-            khatm
-        }
-        val viewModel = app.khatmDetailViewModel(khatm.id, Dispatchers.Unconfined)
+        val khatm = unevenWeek()
+        calendarShot("feature_khatm_calendar", khatm.id)
+    }
+
+    @Test
+    fun khatmDetailCountRestarted() {
+        // Owner, 2026-12-09: the count started again on the fifth day; the day is marked and said under the grid.
+        val khatm = unevenWeek(restartOnDay = 5)
+        calendarShot("feature_khatm_count_restarted", khatm.id)
+    }
+
+    private fun calendarShot(name: String, khatmId: Long) {
+        val viewModel = app.khatmDetailViewModel(khatmId, Dispatchers.Unconfined)
         shot(
-            "feature_khatm_calendar",
+            name,
             prepare = {
                 compose.onNodeWithTag(io.github.mehrdad_abdi.qintar.feature.khatm.KHATM_DETAIL_TAG)
                     .performScrollToNode(hasText(if (language == "fa") "هر روز" else "Each day", substring = true))
             },
-        ) { KhatmDetailScreen(KhatmDetailRoute(khatm.id), onBack = {}, onNavigate = {}, viewModel = viewModel) }
+        ) { KhatmDetailScreen(KhatmDetailRoute(khatmId), onBack = {}, onNavigate = {}, viewModel = viewModel) }
+    }
+
+    private fun unevenWeek(restartOnDay: Int? = null) = runBlocking {
+        val khatm = app.khatms.start("Ramadan khatm", dailyPages = 4f)
+        val context = ReadContext.Khatm(khatm.id)
+        var page = 1
+        for ((i, pages) in listOf(4, 6, 0, 2, 4, 8, 3).withIndex()) {
+            if (i + 1 == restartOnDay) app.khatms.restartCount(khatm.id)
+            if (pages > 0) {
+                val range = AyahRange(app.index.pageRange(page).start, app.index.pageRange(page + pages - 1).end)
+                app.tracker.markRange(range, context, ReadMethod.BULK, RangeMode.FILL)
+                page += pages
+            }
+            app.clock.advanceDays(1)
+        }
+        khatm
     }
 
     @Test

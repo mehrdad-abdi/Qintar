@@ -483,6 +483,24 @@ class KhatmTest {
     }
 
     @Test
+    fun `the count can be started again from today, again later, and taken back to the start`() = runTest {
+        val id = startKhatm(dailyPages = 4f)
+        assertNull(snapshot(id).khatm.countFrom)
+
+        app.clock.advanceDays(3)
+        app.khatms.restartCount(id)
+        assertEquals("from today", app.clock.today(), snapshot(id).khatm.countFrom)
+
+        app.clock.advanceDays(30)
+        app.khatms.restartCount(id)
+        assertEquals("only the latest is kept", app.clock.today(), snapshot(id).khatm.countFrom)
+
+        app.khatms.countFromStart(id)
+        assertNull(snapshot(id).khatm.countFrom)
+        assertEquals("the start is untouched", app.clock.today().minusDays(33), snapshot(id).khatm.startedDay)
+    }
+
+    @Test
     fun `the default name of the next khatm counts the ones that exist`() = runTest {
         assertEquals(1, app.khatms.nextOrdinal())
         startKhatm()

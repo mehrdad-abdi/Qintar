@@ -86,4 +86,11 @@
     <string name="khatm_calendar_on_goal">مطابق هدف</string>
     <string name="khatm_balance_ahead">⁦+%1$s⁩</string>
     <string name="khatm_balance_short">⁦−%1$s⁩</string>
+    <string name="khatm_action_restart_count">شروع دوبارهٔ شمارش</string>
+    <string name="khatm_action_count_from_start">شمارش از آغاز ختم</string>
+    <string name="khatm_restart_title">شمارش از امروز دوباره شروع شود؟</string>
+    <string name="khatm_restart_message">از امروز تقویم این ختم را با آنچه مانده، از نو با هدف روزانه می‌سنجد. روزهای پیش از امروز صفحه‌های خوانده‌شده را نگه می‌دارند، اما دیگر جلوتر یا عقب‌تر حساب نمی‌شوند. هیچ خواندنی تغییر نمی‌کند و از منو می‌توانید به شمارش از آغاز برگردید.</string>
+    <string name="khatm_restart_confirm">شروع دوباره</string>
+    <string name="khatm_calendar_legend_restarted">هر روز: صفحه‌های خوانده‌شده / هدف روزانه. زیر آن: صفحه‌های جلوتر از هدف (+) یا مانده برای خواندن (−) از شروع دوبارهٔ شمارش در %1$s (روزِ خط‌دار).</string>
+    <string name="khatm_count_starts_here">شمارش از این روز دوباره شروع شده</string>
 </resources>
