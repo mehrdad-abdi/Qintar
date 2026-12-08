@@ -1,11 +1,5 @@
 package io.github.mehrdad_abdi.qintar.feature.bookmarks
 
-import io.github.mehrdad_abdi.qintar.ui.navigation.ArrangeRoute
-import io.github.mehrdad_abdi.qintar.domain.model.BookmarkSort
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.automirrored.rounded.Sort
-import io.github.mehrdad_abdi.qintar.ui.common.MessageHost
-import io.github.mehrdad_abdi.qintar.ui.common.showUndo
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -32,9 +26,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.MoreVert
@@ -43,7 +40,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -65,16 +62,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import io.github.mehrdad_abdi.qintar.ui.designsystem.Radii
-import io.github.mehrdad_abdi.qintar.ui.designsystem.QintarShapes
-import io.github.mehrdad_abdi.qintar.ui.designsystem.Hairline
-import io.github.mehrdad_abdi.qintar.ui.designsystem.cardSegment
-import io.github.mehrdad_abdi.qintar.ui.designsystem.CardSegment
-import io.github.mehrdad_abdi.qintar.ui.designsystem.BasmalaRow
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.clip
-import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -86,21 +80,31 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mehrdad_abdi.qintar.R
+import io.github.mehrdad_abdi.qintar.domain.model.BookmarkSort
 import io.github.mehrdad_abdi.qintar.domain.model.SajdaType
 import io.github.mehrdad_abdi.qintar.domain.service.AyahTextFormatter
+import io.github.mehrdad_abdi.qintar.ui.common.MessageHost
 import io.github.mehrdad_abdi.qintar.ui.common.bookmarkTitleText
+import io.github.mehrdad_abdi.qintar.ui.common.showUndo
 import io.github.mehrdad_abdi.qintar.ui.designsystem.AyahCheckState
 import io.github.mehrdad_abdi.qintar.ui.designsystem.AyahRow
+import io.github.mehrdad_abdi.qintar.ui.designsystem.BasmalaRow
+import io.github.mehrdad_abdi.qintar.ui.designsystem.CardSegment
 import io.github.mehrdad_abdi.qintar.ui.designsystem.EmptyState
+import io.github.mehrdad_abdi.qintar.ui.designsystem.Hairline
 import io.github.mehrdad_abdi.qintar.ui.designsystem.QProgressBar
+import io.github.mehrdad_abdi.qintar.ui.designsystem.QintarShapes
 import io.github.mehrdad_abdi.qintar.ui.designsystem.QintarType
+import io.github.mehrdad_abdi.qintar.ui.designsystem.Radii
 import io.github.mehrdad_abdi.qintar.ui.designsystem.ReadState
 import io.github.mehrdad_abdi.qintar.ui.designsystem.ReadStateIndicator
 import io.github.mehrdad_abdi.qintar.ui.designsystem.Sizes
 import io.github.mehrdad_abdi.qintar.ui.designsystem.Spacing
 import io.github.mehrdad_abdi.qintar.ui.designsystem.ayahCount
+import io.github.mehrdad_abdi.qintar.ui.designsystem.cardSegment
 import io.github.mehrdad_abdi.qintar.ui.designsystem.formatNumber
 import io.github.mehrdad_abdi.qintar.ui.designsystem.localizeDigits
+import io.github.mehrdad_abdi.qintar.ui.navigation.ArrangeRoute
 import io.github.mehrdad_abdi.qintar.ui.navigation.BookmarkEditorRoute
 import io.github.mehrdad_abdi.qintar.ui.navigation.GroupEditorRoute
 import io.github.mehrdad_abdi.qintar.ui.navigation.ReaderRoute
@@ -127,6 +131,16 @@ fun BookmarksScreen(onNavigate: (route: Any) -> Unit, viewModel: BookmarksViewMo
     val colors = MaterialTheme.colorScheme
     val snackbar = remember { SnackbarHostState() }
     val listState = rememberLazyListState()
+    // Read all shrinks to its icon while the list moves down and opens again when it moves up.
+    var readAllExpanded by remember { mutableStateOf(true) }
+    val scrollWatch = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < -1f) readAllExpanded = false else if (available.y > 1f) readAllExpanded = true
+                return Offset.Zero
+            }
+        }
+    }
 
     // Bookmarks read under Unread stay until the screen is left.
     DisposableEffect(viewModel) { onDispose { viewModel.onScreenLeft() } }
@@ -155,12 +169,11 @@ fun BookmarksScreen(onNavigate: (route: Any) -> Unit, viewModel: BookmarksViewMo
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(stringResource(R.string.tab_bookmarks), style = QintarType.Title, color = colors.onSurface, modifier = Modifier.weight(1f))
-            ReadAllButton(state) { onNavigate(viewModel.readAllRoute()) }
             OrderMenu(state.sort, viewModel::onSort, state.showGlimpses, viewModel::onShowGlimpses, onNavigate)
             AddMenu(onNavigate)
         }
         FilterRow(state, viewModel::onFilter)
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        Box(Modifier.weight(1f).fillMaxWidth().nestedScroll(scrollWatch)) {
             if (!state.loading) {
                 if (!state.hasBookmarks && state.groups.isEmpty()) {
                     EmptyState(
@@ -182,7 +195,8 @@ fun BookmarksScreen(onNavigate: (route: Any) -> Unit, viewModel: BookmarksViewMo
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize().testTag(BOOKMARKS_LIST_TAG),
-                        contentPadding = PaddingValues(start = Spacing.screen, end = Spacing.screen, top = Spacing.xs, bottom = Spacing.xxl),
+                        // Room at the end for Read all, so the last card can scroll clear of it.
+                        contentPadding = PaddingValues(start = Spacing.screen, end = Spacing.screen, top = Spacing.xs, bottom = Sizes.fab + Spacing.lg * 2),
                     ) {
                         itemsIndexed(state.rows, key = { _, row -> row.key }) { index, row ->
                             // A group's bookmarks are indented under it, so the bookmarks without a group
@@ -204,7 +218,17 @@ fun BookmarksScreen(onNavigate: (route: Any) -> Unit, viewModel: BookmarksViewMo
                     }
                 }
             }
-            MessageHost(snackbar, Modifier.align(Alignment.BottomCenter))
+            // A message stands above Read all, as Material places a snackbar over a floating button.
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                MessageHost(snackbar)
+                if (state.hasBookmarks && state.listed.isNotEmpty()) {
+                    ReadAllButton(
+                        expanded = readAllExpanded,
+                        onReadAll = { onNavigate(viewModel.readAllRoute()) },
+                        modifier = Modifier.align(Alignment.End).padding(end = Spacing.screen, bottom = Spacing.lg),
+                    )
+                }
+            }
         }
     }
     BookmarksDialogs(state.dialog, viewModel)
@@ -298,22 +322,20 @@ private fun FilterRow(state: BookmarksUiState, onFilter: (BookmarksFilter) -> Un
 }
 
 /**
- * Every bookmark the list shows, in its order, as one reading (owner, 2026-11-26). In the top bar,
- * where it has room: beside the filter chips it broke into three lines on a phone (2026-11-27).
+ * **Read all** (owner, 2026-12-08): the list's main action as an extended floating button at the bottom
+ * end, Material's place for it, in reach of the thumb and clear of the bar of Sort and Add. It opens
+ * every bookmark the list shows, in its order and filter; it is not shown when the filter leaves none.
+ * It shrinks to its icon while the list moves down.
  */
 @Composable
-private fun ReadAllButton(state: BookmarksUiState, onReadAll: () -> Unit) {
-    if (!state.hasBookmarks) return
-    FilledTonalButton(
+private fun ReadAllButton(expanded: Boolean, onReadAll: () -> Unit, modifier: Modifier = Modifier) {
+    ExtendedFloatingActionButton(
+        text = { Text(stringResource(R.string.bm_read_all), style = QintarType.Label, maxLines = 1) },
+        icon = { Icon(Icons.AutoMirrored.Outlined.MenuBook, contentDescription = null) },
         onClick = onReadAll,
-        enabled = state.listed.isNotEmpty(),
-        contentPadding = PaddingValues(horizontal = Spacing.md),
-        modifier = Modifier.heightIn(min = Sizes.touchTarget).testTag(BOOKMARKS_READ_ALL_TAG),
-    ) {
-        Icon(Icons.AutoMirrored.Outlined.MenuBook, contentDescription = null, modifier = Modifier.size(Sizes.iconSmall))
-        Spacer(Modifier.size(Spacing.sm))
-        Text(stringResource(R.string.bm_read_all), style = QintarType.Label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
+        expanded = expanded,
+        modifier = modifier.testTag(BOOKMARKS_READ_ALL_TAG),
+    )
 }
 
 private fun readState(done: Boolean, started: Boolean) = when {

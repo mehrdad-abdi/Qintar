@@ -49,6 +49,9 @@ object Sizes {
     val ring = 224.dp
     val ringShort = 168.dp
 
+    /** A floating action button's height: what a list leaves free at its end so the button covers nothing. */
+    val fab = 56.dp
+
     /** The small rings of the khatm reader's meters (today, surah, juz, Quran), and their stroke and tick. */
     val meterRing = 22.dp
     val meterStroke = 3.dp
