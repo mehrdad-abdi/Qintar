@@ -88,8 +88,11 @@ import java.time.temporal.WeekFields
 
 const val KHATM_CALENDAR_TAG = "khatm-calendar"
 
-/** The calendar's "Start the count again" button, shown when today's balance is behind. */
+/** The balance tile's "Start the count again" button, shown while the balance through yesterday is behind. */
 const val KHATM_RESTART_TAG = "khatm-restart-count"
+
+/** The tile with the running balance against the goal. */
+const val KHATM_BALANCE_TAG = "khatm-balance"
 
 /** Test tag of the detail's scrolling column. */
 const val KHATM_DETAIL_TAG = "khatm-detail"
@@ -296,14 +299,34 @@ private fun DetailContent(
                 modifier = Modifier.weight(1f),
             )
         }
+        state.calendar?.balance?.let { balance ->
+            // Owner, 2026-12-09: the balance as a figure of its own, red past four days of the goal
+            // behind, with the way out beside it.
+            val calendar = state.calendar
+            StatTile(
+                value = pagesText(kotlin.math.abs(balance)),
+                label = stringResource(
+                    when {
+                        balance > BALANCE_EPSILON -> R.string.khatm_balance_label_ahead
+                        balance < -BALANCE_EPSILON -> R.string.khatm_balance_label_behind
+                        else -> R.string.khatm_balance_label_even
+                    },
+                ),
+                alert = calendar.farBehind,
+                modifier = Modifier.fillMaxWidth().testTag(KHATM_BALANCE_TAG),
+                action = if (calendar.behind && state.canRestartCount) {
+                    {
+                        TextButton(
+                            onClick = { viewModel.onDialog(KhatmDetailDialog.RESTART_COUNT) },
+                            modifier = Modifier.heightIn(min = Sizes.touchTarget).testTag(KHATM_RESTART_TAG),
+                        ) { Text(stringResource(R.string.khatm_action_restart_count), style = QintarType.Label) }
+                    }
+                } else null,
+            )
+        }
 
         state.calendar?.let { calendar ->
-            KhatmCalendarSection(
-                calendar,
-                onPrevious = viewModel::onPreviousMonth,
-                onNext = viewModel::onNextMonth,
-                onRestart = if (state.canRestartCount) { { viewModel.onDialog(KhatmDetailDialog.RESTART_COUNT) } } else null,
-            )
+            KhatmCalendarSection(calendar, onPrevious = viewModel::onPreviousMonth, onNext = viewModel::onNextMonth)
         }
     }
 }
@@ -317,7 +340,7 @@ private fun percent(fraction: Float): String = percentText(fraction)
  * its last; the goal of today applies to every day, so a changed goal redraws the whole month.
  */
 @Composable
-private fun KhatmCalendarSection(calendar: KhatmCalendar, onPrevious: () -> Unit, onNext: () -> Unit, onRestart: (() -> Unit)?) {
+private fun KhatmCalendarSection(calendar: KhatmCalendar, onPrevious: () -> Unit, onNext: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val locale = LocalConfiguration.current.locales[0]
     val firstDay = calendar.weekStart.firstDay(WeekFields.of(locale).firstDayOfWeek)
@@ -367,12 +390,6 @@ private fun KhatmCalendarSection(calendar: KhatmCalendar, onPrevious: () -> Unit
                 style = QintarType.Caption,
                 color = colors.onSurfaceVariant,
             )
-            // Behind the goal: the way out is right here (owner, 2026-12-09).
-            if (calendar.behind && onRestart != null) {
-                TextButton(onClick = onRestart, modifier = Modifier.heightIn(min = Sizes.touchTarget).testTag(KHATM_RESTART_TAG)) {
-                    Text(stringResource(R.string.khatm_action_restart_count), style = QintarType.Label)
-                }
-            }
         }
     }
 }

@@ -169,6 +169,7 @@ class KhatmScreensTest {
             k
         }
         openDetail(khatm.id)
+        compose.onNodeWithContentDescription("Pages behind the goal, 16").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag(KHATM_RESTART_TAG).performScrollTo().performClick()
         compose.onNodeWithText("Start the count again from today?").assertIsDisplayed()
         assertNull("nothing changes before confirming", runBlocking { app.khatmStore.khatms() }.single().countFrom)

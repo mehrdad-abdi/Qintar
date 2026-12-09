@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -167,6 +168,26 @@ class FeatureScreenshotTest(private val language: String, private val dark: Bool
         // Owner, 2026-12-09: the count started again on the fifth day; the day is marked and said under the grid.
         val khatm = unevenWeek(restartOnDay = 5)
         calendarShot("feature_khatm_count_restarted", khatm.id)
+    }
+
+    @Test
+    fun khatmDetailFarBehind() {
+        // Owner, 2026-12-09: more than four days of the goal behind, the balance tile turns red and
+        // offers to start the count again.
+        val khatm = runBlocking {
+            val k = app.khatms.start("Ramadan khatm", dailyPages = 4f)
+            app.tracker.markRange(app.index.pageRange(1), ReadContext.Khatm(k.id), ReadMethod.BULK, RangeMode.FILL)
+            app.clock.advanceDays(10)
+            k
+        }
+        val viewModel = app.khatmDetailViewModel(khatm.id, Dispatchers.Unconfined)
+        shot(
+            "feature_khatm_far_behind",
+            prepare = {
+                compose.onNodeWithTag(io.github.mehrdad_abdi.qintar.feature.khatm.KHATM_DETAIL_TAG)
+                    .performScrollToNode(hasTestTag(io.github.mehrdad_abdi.qintar.feature.khatm.KHATM_RESTART_TAG))
+            },
+        ) { KhatmDetailScreen(KhatmDetailRoute(khatm.id), onBack = {}, onNavigate = {}, viewModel = viewModel) }
     }
 
     private fun calendarShot(name: String, khatmId: Long) {

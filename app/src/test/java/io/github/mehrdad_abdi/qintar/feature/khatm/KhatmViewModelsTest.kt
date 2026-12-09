@@ -265,6 +265,26 @@ class KhatmViewModelsTest {
     }
 
     @Test
+    fun `the balance tile counts through today and turns red past four days of the goal behind`() = runTest {
+        val today = app.clock.today()
+        app.clock.set(today.minusDays(3).atTime(9, 0))
+        val k = app.khatms.start("Late", dailyPages = 1f)
+        app.clock.set(today.atTime(9, 0))
+        val detail = app.khatmDetailViewModel(k.id, main.dispatcher)
+
+        assertEquals("four days unread, today included", -4.0, detail.state.value.calendar!!.balance!!, 1e-9)
+        assertFalse("exactly four days is not more than four", detail.state.value.calendar!!.farBehind)
+
+        app.clock.set(today.plusDays(1).atTime(9, 0))
+        assertEquals(-5.0, detail.state.value.calendar!!.balance!!, 1e-9)
+        assertTrue(detail.state.value.calendar!!.farBehind)
+
+        detail.onRestartCount()
+        assertEquals(-1.0, detail.state.value.calendar!!.balance!!, 1e-9)
+        assertFalse(detail.state.value.calendar!!.farBehind)
+    }
+
+    @Test
     fun `a morning with today's pages still to read is not behind`() = runTest {
         val today = app.clock.today()
         app.clock.set(today.minusDays(1).atTime(9, 0))
@@ -283,6 +303,7 @@ class KhatmViewModelsTest {
         val detail = app.khatmDetailViewModel(plain.id, main.dispatcher)
         assertFalse(detail.state.value.canRestartCount)
         assertFalse(detail.state.value.calendar!!.behind)
+        assertNull("no goal, no balance tile", detail.state.value.calendar!!.balance)
     }
 
     @Test

@@ -221,11 +221,22 @@ fun StatTile(
     label: String,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
+    /** True for a figure that needs attention: shown in the error colour. */
+    alert: Boolean = false,
+    /** An action under the label, such as a text button; it keeps its own semantics. */
+    action: (@Composable () -> Unit)? = null,
 ) {
-    QCard(
-        modifier = modifier.clearAndSetSemantics { contentDescription = "$label, $value" },
-        contentPadding = PaddingValues(Spacing.lg),
-    ) {
+    QCard(modifier = modifier, contentPadding = PaddingValues(Spacing.lg)) {
+        Column(Modifier.clearAndSetSemantics { contentDescription = "$label, $value" }) {
+            StatTileFigure(value, label, icon, alert)
+        }
+        action?.invoke()
+    }
+}
+
+@Composable
+private fun StatTileFigure(value: String, label: String, icon: ImageVector?, alert: Boolean) {
+    run {
         if (icon != null) {
             Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(Sizes.iconSmall))
             Spacer(Modifier.height(Spacing.sm))
@@ -235,7 +246,10 @@ fun StatTile(
         var lines by androidx.compose.runtime.remember(value) { androidx.compose.runtime.mutableIntStateOf(1) }
         androidx.compose.foundation.text.BasicText(
             text = value,
-            style = QintarType.Headline.copy(fontFeatureSettings = "tnum", color = MaterialTheme.colorScheme.onSurface),
+            style = QintarType.Headline.copy(
+                fontFeatureSettings = "tnum",
+                color = if (alert) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            ),
             maxLines = lines,
             onTextLayout = { if (lines == 1 && it.hasVisualOverflow) lines = 2 },
             autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(

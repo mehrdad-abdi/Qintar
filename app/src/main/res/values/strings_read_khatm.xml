@@ -113,4 +113,8 @@
     <!-- 1: date the count was started again -->
     <string name="khatm_calendar_legend_restarted">Each day: pages read / the daily goal. Beneath: pages ahead of the goal (+) or still to read (−) since the count started again on %1$s (underlined).</string>
     <string name="khatm_count_starts_here">the count starts again here</string>
+    <!-- The balance tile of a khatm with a goal (owner, 2026-12-09); the figure above is a page count -->
+    <string name="khatm_balance_label_ahead">Pages ahead of the goal</string>
+    <string name="khatm_balance_label_behind">Pages behind the goal</string>
+    <string name="khatm_balance_label_even">On the goal</string>
 </resources>

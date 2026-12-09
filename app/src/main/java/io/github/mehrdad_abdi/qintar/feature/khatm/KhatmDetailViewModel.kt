@@ -89,6 +89,13 @@ data class KhatmCalendar(
      * out, since its goal is asked of the whole day and would make every morning look behind.
      */
     val behind: Boolean,
+    /**
+     * The running balance through today, for the balance tile; null without a goal or once complete.
+     * Unlike [behind], today counts: it is what today's cell of the calendar shows.
+     */
+    val balance: Double?,
+    /** More than four days of the goal behind (owner, 2026-12-09): the tile's figure turns red. */
+    val farBehind: Boolean,
     val canGoBack: Boolean,
     val canGoNext: Boolean,
 )
@@ -158,6 +165,9 @@ class KhatmDetailViewModel @AssistedInject constructor(
         val to = chosen.lastDay(shown)
         val completedDay = snapshot.completion?.completedDay
         val yesterday = today.minusDays(1)
+        val goal = snapshot.khatm.dailyPages?.toDouble()
+        val balanceToday = if (completedDay != null) null
+        else KhatmPlan.days(snapshot.khatm, snapshot.days, today, today, today, completedDay).single().balance
         val balanceYesterday = KhatmPlan.days(snapshot.khatm, snapshot.days, yesterday, yesterday, today, completedDay).single().balance
         return KhatmCalendar(
             month = shown,
@@ -167,6 +177,8 @@ class KhatmDetailViewModel @AssistedInject constructor(
             hasGoal = snapshot.khatm.dailyPages != null,
             countFrom = snapshot.khatm.countFrom,
             behind = (balanceYesterday ?: 0.0) < -BEHIND_EPSILON,
+            balance = balanceToday,
+            farBehind = goal != null && balanceToday != null && balanceToday < -FAR_BEHIND_DAYS * goal - BEHIND_EPSILON,
             canGoBack = shown > first,
             canGoNext = shown < last,
         )
@@ -236,6 +248,9 @@ class KhatmDetailViewModel @AssistedInject constructor(
 
 /** A balance this far below zero is behind; fractional pages leave dust. */
 private const val BEHIND_EPSILON = 0.05
+
+/** Behind by more than this many days of the goal, the balance shows in the error colour. */
+private const val FAR_BEHIND_DAYS = 4
 
 /** Date helper kept next to the model: the day a khatm started. */
 val KhatmDetailUiState.startedDay: LocalDate? get() = snapshot?.khatm?.startedDay

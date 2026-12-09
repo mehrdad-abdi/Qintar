@@ -93,4 +93,7 @@
     <string name="khatm_restart_confirm">ابدأ من جديد</string>
     <string name="khatm_calendar_legend_restarted">كل يوم: الصفحات المقروءة / الهدف اليومي. وتحتها: الصفحات المتقدمة على الهدف (+) أو الباقية للقراءة (−) منذ بدء العدّ من جديد في %1$s (اليوم المسطَّر).</string>
     <string name="khatm_count_starts_here">يبدأ العدّ من جديد هنا</string>
+    <string name="khatm_balance_label_ahead">صفحات متقدمة على الهدف</string>
+    <string name="khatm_balance_label_behind">صفحات متأخرة عن الهدف</string>
+    <string name="khatm_balance_label_even">على الهدف تمامًا</string>
 </resources>

@@ -93,4 +93,7 @@
     <string name="khatm_restart_confirm">شروع دوباره</string>
     <string name="khatm_calendar_legend_restarted">هر روز: صفحه‌های خوانده‌شده / هدف روزانه. زیر آن: صفحه‌های جلوتر از هدف (+) یا مانده برای خواندن (−) از شروع دوبارهٔ شمارش در %1$s (روزِ خط‌دار).</string>
     <string name="khatm_count_starts_here">شمارش از این روز دوباره شروع شده</string>
+    <string name="khatm_balance_label_ahead">صفحه جلوتر از هدف</string>
+    <string name="khatm_balance_label_behind">صفحه عقب‌تر از هدف</string>
+    <string name="khatm_balance_label_even">مطابق هدف</string>
 </resources>
