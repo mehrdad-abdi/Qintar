@@ -49,25 +49,44 @@ class ReminderReceiver : BroadcastReceiver() {
         val pending = goAsync()
         scope.launch {
             try {
-                val p = prefs.prefs.first()
                 val now = Instant.now()
-                val enabled = if (kind == ReminderKind.DAILY) p.reminderEnabled else p.streakReminderEnabled
-                if (enabled) {
-                    // Judged against the reading day the alarm was set for, not the day it happens to be delivered on.
-                    val day = ReminderPlanner.readingDayAt(scheduledAt ?: now, ZoneId.systemDefault(), p.dayStartMinutes)
-                    val decision = ReminderPlanner.decide(kind, totals.total(day), p.goalRank, now, scheduledAt)
-                    graph.diagnostics().log("reminders", "$kind fired: $decision")
-                    if (decision != ReminderDecision.Skip) {
-                        val localized = ReminderNotifier.localized(context.applicationContext, p.language)
-                        ReminderNotifier.text(localized, decision, p)?.let { ReminderNotifier.post(localized, kind, it) }
-                    }
-                }
+                remind(context.applicationContext, kind, scheduledAt, now, ZoneId.systemDefault(), prefs, totals) { graph.diagnostics().log("reminders", it) }
                 scheduler.reschedule(now)
             } finally {
                 pending.finish()
             }
         }
     }
+}
+
+/**
+ * What a fired alarm does (§5.11): judge the reading day it was set for, and post the reminder unless
+ * there is nothing to say. Any goal or none: without one the day is judged against the first rank.
+ *
+ * @return the decision, or null when this reminder is turned off.
+ */
+internal suspend fun remind(
+    context: Context,
+    kind: ReminderKind,
+    scheduledAt: Instant?,
+    now: Instant,
+    zone: ZoneId,
+    prefs: PrefsStore,
+    totals: DayTotals,
+    log: (String) -> Unit = {},
+): ReminderDecision? {
+    val p = prefs.prefs.first()
+    val enabled = if (kind == ReminderKind.DAILY) p.reminderEnabled else p.streakReminderEnabled
+    if (!enabled) return null
+    // Judged against the reading day the alarm was set for, not the day it happens to be delivered on.
+    val day = ReminderPlanner.readingDayAt(scheduledAt ?: now, zone, p.dayStartMinutes)
+    val decision = ReminderPlanner.decide(kind, totals.total(day), p.goalRank, now, scheduledAt)
+    log("$kind fired: $decision")
+    if (decision != ReminderDecision.Skip) {
+        val localized = ReminderNotifier.localized(context, p.language)
+        ReminderNotifier.text(localized, decision, p)?.let { ReminderNotifier.post(localized, kind, it) }
+    }
+    return decision
 }
 
 /** Boot, an app update, or a change of clock or zone: alarms are gone or wrong, so set them again. */

@@ -85,7 +85,8 @@ class BackupCodecTest {
         appVersionCode = 200,
         prefs = prefs,
         khatms = listOf(
-            Khatm(1, "First", LocalDate.of(2026, 10, 1), dailyPages = 4.0f, assumedCoveredUpTo = 0, completedAt = null),
+            // Started again on 1 December (owner, 2026-12-09).
+            Khatm(1, "First", LocalDate.of(2026, 10, 1), dailyPages = 4.0f, assumedCoveredUpTo = 0, completedAt = null, countFrom = LocalDate.of(2026, 12, 1)),
             Khatm(2, "ختم رمضان \"الثاني\"", LocalDate.of(2026, 3, 1), dailyPages = null, assumedCoveredUpTo = 293, completedAt = Instant.parse("2026-03-29T18:00:00Z")),
         ),
         groups = listOf(

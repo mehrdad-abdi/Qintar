@@ -7,6 +7,26 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.testTag
+import io.github.mehrdad_abdi.qintar.ui.designsystem.WidthClass
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
@@ -67,7 +87,7 @@ private fun NavDestination?.topLevel(): TopLevelDestination? =
     TopLevelDestination.entries.firstOrNull { this?.hasRoute(it.routeClass) == true }
 
 /**
- * Single-activity shell: the nav host, plus the bottom bar on the four tabs. Full-screen
+ * Single-activity shell: the nav host, plus the bottom bar (or, on a wide window, the rail) on the four tabs. Full-screen
  * destinations (reader, editors, settings…) hide the bar and own the whole window, so each
  * screen applies its own system-bar insets (the activity is edge-to-edge).
  */
@@ -95,35 +115,48 @@ fun QintarAppShell(
         }
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        bottomBar = {
-            if (currentTab != null) {
-                Column {
-                    // While something plays, the mini player stands above the tabs; a tap goes back to its reader.
-                    player?.let {
-                        PlayerBar(
-                            it(),
-                            onOpen = { route -> navController.navigate(route) },
-                            modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
-                        )
-                    }
-                    QintarBottomBar(currentTab) { navController.navigateToTab(it.route) }
-                }
+    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        // From 600dp of window a rail at the start edge takes the place of the bottom bar (§5.12).
+        val rail = currentTab != null && WidthClass.of(maxWidth).usesRail
+        Row(Modifier.fillMaxSize()) {
+            if (rail) {
+                QintarNavigationRail(currentTab) { navController.navigateToTab(it.route) }
             }
-        },
-    ) { padding ->
-        // Content keeps to 640dp, centred, on tablets and in landscape (§6.3).
-        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding), contentAlignment = Alignment.TopCenter) {
-            QintarNavHost(
-                navController = navController,
-                startDestination = startDestination,
-                player = player,
-                modifier = Modifier.widthIn(max = Sizes.contentMaxWidth).fillMaxSize(),
-            )
-            diagnostics?.let {
-                io.github.mehrdad_abdi.qintar.diagnostics.DiagnosticsMarker(it, screen, Modifier.align(Alignment.CenterEnd))
+            Scaffold(
+                modifier = Modifier.weight(1f),
+                containerColor = MaterialTheme.colorScheme.background,
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                bottomBar = {
+                    if (currentTab != null) {
+                        // Beside a rail nothing else holds the content clear of the system bar below.
+                        val bottom = if (rail) Modifier.windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)) else Modifier
+                        Column(bottom.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                            // While something plays, the mini player stands above the tabs; a tap goes back to its reader.
+                            player?.let {
+                                PlayerBar(
+                                    it(),
+                                    onOpen = { route -> navController.navigate(route) },
+                                    modifier = Modifier.widthIn(max = Sizes.contentMaxWidth).padding(horizontal = Spacing.lg, vertical = Spacing.sm),
+                                )
+                            }
+                            if (!rail) QintarBottomBar(currentTab) { navController.navigateToTab(it.route) }
+                        }
+                    }
+                },
+            ) { padding ->
+                // The rail has taken the start inset (a camera cutout in landscape); the screens must not again.
+                val railInsets = if (rail) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier
+                Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).then(railInsets)) {
+                    QintarNavHost(
+                        navController = navController,
+                        startDestination = startDestination,
+                        player = player,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    diagnostics?.let {
+                        io.github.mehrdad_abdi.qintar.diagnostics.DiagnosticsMarker(it, screen, Modifier.align(Alignment.CenterEnd))
+                    }
+                }
             }
         }
     }
@@ -136,6 +169,61 @@ private const val OPEN_PLAYER_WAIT_MILLIS = 3_000L
 internal fun showsReaderOf(entry: NavBackStackEntry?, target: ReaderRoute): Boolean =
     entry?.destination?.hasRoute(ReaderRoute::class) == true && entry.toRoute<ReaderRoute>().origin() == target.origin()
 
+/** Test tags of the two kinds of tab navigation. */
+const val NAV_BAR_TAG = "nav-bar"
+const val NAV_RAIL_TAG = "nav-rail"
+
+/**
+ * The tabs as a rail at the start edge (§5.12), standing in the middle where a hand holding a tablet
+ * reaches them, with a hairline toward the content.
+ */
+@Composable
+fun QintarNavigationRail(
+    current: TopLevelDestination,
+    modifier: Modifier = Modifier,
+    onSelect: (TopLevelDestination) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val hairline = colors.outlineVariant
+    NavigationRail(
+        // Exactly the rail's width, its hairline toward the content drawn inside it, so that the
+        // screens' widths, and with them the two-pane switch, follow from the window's (§5.12).
+        modifier = modifier
+            .width(Sizes.navigationRail)
+            .drawWithContent {
+                drawContent()
+                val stroke = Sizes.hairline.toPx()
+                val x = if (layoutDirection == LayoutDirection.Ltr) size.width - stroke / 2 else stroke / 2
+                drawLine(hairline, Offset(x, 0f), Offset(x, size.height), stroke)
+            }
+            .testTag(NAV_RAIL_TAG),
+        containerColor = colors.surface,
+        contentColor = colors.onSurfaceVariant,
+        windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start),
+    ) {
+        Spacer(Modifier.weight(1f))
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            TopLevelDestination.entries.forEach { destination ->
+                val selected = destination == current
+                NavigationRailItem(
+                    selected = selected,
+                    onClick = { onSelect(destination) },
+                    icon = { Icon(if (selected) destination.selectedIcon else destination.icon, contentDescription = null) },
+                    label = { Text(stringResource(destination.label), style = QintarType.Caption, maxLines = 1) },
+                    colors = NavigationRailItemDefaults.colors(
+                        selectedIconColor = colors.onPrimaryContainer,
+                        selectedTextColor = colors.onSurface,
+                        indicatorColor = colors.primaryContainer,
+                        unselectedIconColor = colors.onSurfaceVariant,
+                        unselectedTextColor = colors.onSurfaceVariant,
+                    ),
+                )
+            }
+        }
+        Spacer(Modifier.weight(1f))
+    }
+}
+
 @Composable
 fun QintarBottomBar(
     current: TopLevelDestination,
@@ -143,7 +231,7 @@ fun QintarBottomBar(
     onSelect: (TopLevelDestination) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    NavigationBar(modifier = modifier, containerColor = colors.surface, contentColor = colors.onSurfaceVariant) {
+    NavigationBar(modifier = modifier.testTag(NAV_BAR_TAG), containerColor = colors.surface, contentColor = colors.onSurfaceVariant) {
         TopLevelDestination.entries.forEach { destination ->
             val selected = destination == current
             NavigationBarItem(

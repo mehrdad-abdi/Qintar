@@ -7,8 +7,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -57,7 +60,7 @@ class FeatureScreenshotTest(private val language: String, private val dark: Bool
 
     private val app = DomainFixture()
 
-    private fun shot(name: String, content: @Composable () -> Unit) {
+    private fun shot(name: String, prepare: () -> Unit = {}, content: @Composable () -> Unit) {
         val night = if (dark) "night" else "notnight"
         RuntimeEnvironment.setQualifiers("$language-w412dp-h${HEIGHT_DP}dp-$night-xhdpi")
         ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
@@ -66,6 +69,7 @@ class FeatureScreenshotTest(private val language: String, private val dark: Bool
                     QintarTheme(darkTheme = dark) { Box(Modifier.height(HEIGHT_DP.dp).testTag(TAG)) { content() } }
                 }
             }
+            prepare()
             val theme = if (dark) "dark" else "light"
             compose.onNodeWithTag(TAG).captureRoboImage("src/test/screenshots/${name}_${theme}_$language.png")
         }
@@ -153,8 +157,70 @@ class FeatureScreenshotTest(private val language: String, private val dark: Bool
     }
 
     @Test
+    fun khatmDetailCalendar() {
+        // Owner, 2026-12-08: a week of uneven reading against 4 pages a day, scrolled to the calendar.
+        val khatm = unevenWeek()
+        calendarShot("feature_khatm_calendar", khatm.id)
+    }
+
+    @Test
+    fun khatmDetailCountRestarted() {
+        // Owner, 2026-12-09: the count started again on the fifth day; the day is marked and said under the grid.
+        val khatm = unevenWeek(restartOnDay = 5)
+        calendarShot("feature_khatm_count_restarted", khatm.id)
+    }
+
+    @Test
+    fun khatmDetailFarBehind() {
+        // Owner, 2026-12-09: more than four days of the goal behind, the balance tile turns red and
+        // offers to start the count again.
+        val khatm = runBlocking {
+            val k = app.khatms.start("Ramadan khatm", dailyPages = 4f)
+            app.tracker.markRange(app.index.pageRange(1), ReadContext.Khatm(k.id), ReadMethod.BULK, RangeMode.FILL)
+            app.clock.advanceDays(10)
+            k
+        }
+        val viewModel = app.khatmDetailViewModel(khatm.id, Dispatchers.Unconfined)
+        shot(
+            "feature_khatm_far_behind",
+            prepare = {
+                compose.onNodeWithTag(io.github.mehrdad_abdi.qintar.feature.khatm.KHATM_DETAIL_TAG)
+                    .performScrollToNode(hasTestTag(io.github.mehrdad_abdi.qintar.feature.khatm.KHATM_RESTART_TAG))
+            },
+        ) { KhatmDetailScreen(KhatmDetailRoute(khatm.id), onBack = {}, onNavigate = {}, viewModel = viewModel) }
+    }
+
+    private fun calendarShot(name: String, khatmId: Long) {
+        val viewModel = app.khatmDetailViewModel(khatmId, Dispatchers.Unconfined)
+        shot(
+            name,
+            prepare = {
+                compose.onNodeWithTag(io.github.mehrdad_abdi.qintar.feature.khatm.KHATM_DETAIL_TAG)
+                    .performScrollToNode(hasText(if (language == "fa") "هر روز" else "Each day", substring = true))
+            },
+        ) { KhatmDetailScreen(KhatmDetailRoute(khatmId), onBack = {}, onNavigate = {}, viewModel = viewModel) }
+    }
+
+    private fun unevenWeek(restartOnDay: Int? = null) = runBlocking {
+        val khatm = app.khatms.start("Ramadan khatm", dailyPages = 4f)
+        val context = ReadContext.Khatm(khatm.id)
+        var page = 1
+        for ((i, pages) in listOf(4, 6, 0, 2, 4, 8, 3).withIndex()) {
+            if (i + 1 == restartOnDay) app.khatms.restartCount(khatm.id)
+            if (pages > 0) {
+                val range = AyahRange(app.index.pageRange(page).start, app.index.pageRange(page + pages - 1).end)
+                app.tracker.markRange(range, context, ReadMethod.BULK, RangeMode.FILL)
+                page += pages
+            }
+            app.clock.advanceDays(1)
+        }
+        khatm
+    }
+
+    @Test
     fun khatmDetailHijri() {
-        // R-SET-5: long Hijri month names in the tiles and the list.
+        // R-SET-5: long Hijri month names in the tiles and the calendar.
+        runBlocking { app.prefs.update { it.copy(calendarSystem = io.github.mehrdad_abdi.qintar.domain.model.CalendarSystem.ISLAMIC) } }
         val khatm = runBlocking {
             val khatm = app.khatms.start("Ramadan khatm", dailyPages = 4f)
             app.tracker.markRange(AyahRange.of(1, 900), ReadContext.Khatm(khatm.id), ReadMethod.BULK, RangeMode.FILL)

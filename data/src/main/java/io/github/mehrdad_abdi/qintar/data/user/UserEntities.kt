@@ -50,6 +50,8 @@ data class KhatmEntity(
     @ColumnInfo(name = "assumed_covered_up_to", defaultValue = "0") val assumedCoveredUpTo: Int,
     @ColumnInfo(name = "completed_at") val completedAt: Long?,
     @ColumnInfo(name = "created_at") val createdAt: Long,
+    /** Epoch day the running count starts again; null = from [startedDay]. Version 2. */
+    @ColumnInfo(name = "count_from") val countFrom: Long? = null,
 )
 
 @Entity(tableName = "bookmark_group")

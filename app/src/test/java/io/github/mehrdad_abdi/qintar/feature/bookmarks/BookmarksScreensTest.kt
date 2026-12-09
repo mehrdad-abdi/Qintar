@@ -5,7 +5,6 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -33,6 +32,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.onChildren
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -130,12 +133,13 @@ class BookmarksScreensTest {
     }
 
     /**
-     * The owner's phone (2026-11-27): 384dp wide, font 1.1×, Persian, 107 bookmarks. "Read all" sat
-     * beside the filter chips and broke into three lines.
+     * Read all floats at the bottom end (owner, 2026-12-08). On the owner's phone (384dp, font 1.1×,
+     * Persian, 107 bookmarks) its label stays on one line; it shrinks to its icon while the list moves
+     * down; and at the end of the list the last card stands clear of it.
      */
     @Test
     @org.robolectric.annotation.Config(qualifiers = "fa-w384dp-h832dp")
-    fun `Read all stays on one line on a phone in Persian with the font a little larger`() {
+    fun `Read all floats at the bottom, folds while scrolling down and never covers the last card`() {
         runBlocking { repeat(107) { app.library.create(BookmarkDrafts.ayah(app.ayah(2, it + 1))) } }
         val vm = app.bookmarksViewModel(Dispatchers.Unconfined)
         compose.setContent {
@@ -148,6 +152,24 @@ class BookmarksScreensTest {
         val layouts = ArrayList<androidx.compose.ui.text.TextLayoutResult>()
         label.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
         assertEquals("one line", 1, layouts.single().lineCount)
+
+        val list = compose.onNodeWithTag(BOOKMARKS_LIST_TAG)
+        val listBounds = list.fetchSemanticsNode().boundsInRoot
+        val fab = compose.onNodeWithTag(BOOKMARKS_READ_ALL_TAG).fetchSemanticsNode().boundsInRoot
+        assertTrue("near the bottom of the list", listBounds.bottom - fab.bottom < fab.height)
+        // In Persian the end is the left.
+        assertTrue("at the end side", fab.left < listBounds.width / 2)
+
+        list.performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        compose.onNodeWithText("خواندن همه", useUnmergedTree = true).assertDoesNotExist()
+
+        list.performScrollToIndex(vm.state.value.rows.lastIndex)
+        list.performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        val lastCard = list.onChildren().fetchSemanticsNodes().maxBy { it.boundsInRoot.bottom }.boundsInRoot
+        val folded = compose.onNodeWithTag(BOOKMARKS_READ_ALL_TAG).fetchSemanticsNode().boundsInRoot
+        assertTrue("the last card ends above Read all", lastCard.bottom <= folded.top)
     }
 
     @Test
@@ -233,7 +255,8 @@ class BookmarksScreensTest {
         compose.onNodeWithText("Unread · 0").assertIsDisplayed()
         compose.onNodeWithText("Unread ·", substring = true).performClick()
         compose.onNodeWithText("Every bookmark is read today.").assertIsDisplayed()
-        compose.onNodeWithTag(BOOKMARKS_READ_ALL_TAG).assertIsNotEnabled()
+        // Nothing left to read under the filter: no Read all.
+        compose.onNodeWithTag(BOOKMARKS_READ_ALL_TAG).assertDoesNotExist()
     }
 
     @Test

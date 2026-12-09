@@ -33,7 +33,6 @@
     <string name="khatm_section_completed">Completed</string>
     <string name="khatm_none_message">No khatm in progress. Start one to keep your place in the Quran.</string>
     <!-- 1: pages per day -->
-    <string name="khatm_goal_pages_per_day">%1$s pages a day</string>
     <!-- 1: completion date, 2: number of days -->
     <string name="khatm_completed_row">Completed %1$s · %2$s days</string>
     <string name="khatm_default_name_n">Khatm %1$s</string>
@@ -58,10 +57,6 @@
     <string name="khatm_juz_coverage">Coverage by juz</string>
     <!-- 1: juz covered completely, 2: 30 -->
     <string name="khatm_juz_strip_description">%1$s of %2$s juz fully covered</string>
-    <string name="khatm_recent_days">Recent days</string>
-    <!-- 1: ayahs, 2: pages -->
-    <string name="khatm_day_row">%1$s ayahs · %2$s pages</string>
-    <string name="khatm_no_days">No reading in this khatm yet.</string>
     <string name="khatm_action_rename">Rename</string>
     <string name="khatm_action_change_goal">Change daily goal</string>
     <string name="khatm_action_delete">Delete</string>
@@ -97,4 +92,29 @@
     <string name="goto_help">Ayah 2:255 · surah 36 or its name · page p300 · juz j12</string>
     <string name="reader_bookmark_position">Bookmark %1$s of %2$s</string>
     <string name="reader_jump_bookmark">Go to a bookmark</string>
+    <!-- Khatm detail calendar (owner, 2026-12-08). Pages may be fractional, so no plurals. -->
+    <string name="khatm_calendar_title">Daily readings</string>
+    <string name="khatm_calendar_legend_goal">Each day: pages read / the daily goal. Beneath: pages ahead of the goal (+) or still to read (−) since the khatm began.</string>
+    <string name="khatm_calendar_legend">Pages read each day.</string>
+    <!-- 1: pages -->
+    <string name="khatm_calendar_pages">%1$s pages</string>
+    <string name="khatm_calendar_ahead">%1$s pages ahead</string>
+    <string name="khatm_calendar_to_read">%1$s pages still to read</string>
+    <string name="khatm_calendar_on_goal">on the goal</string>
+    <!-- The small running balance under a day: kept left to right in every language -->
+    <string name="khatm_balance_ahead">⁦+%1$s⁩</string>
+    <string name="khatm_balance_short">⁦−%1$s⁩</string>
+    <!-- Starting a khatm's count again (owner, 2026-12-09) -->
+    <string name="khatm_action_restart_count">Start the count again</string>
+    <string name="khatm_action_count_from_start">Count from the start</string>
+    <string name="khatm_restart_title">Start the count again from today?</string>
+    <string name="khatm_restart_message">From today the calendar measures this khatm against its daily goal afresh, with what is left. Days before today keep the pages you read but no longer count as ahead or behind. No reading is changed, and you can go back to counting from the start in the menu.</string>
+    <string name="khatm_restart_confirm">Start again</string>
+    <!-- 1: date the count was started again -->
+    <string name="khatm_calendar_legend_restarted">Each day: pages read / the daily goal. Beneath: pages ahead of the goal (+) or still to read (−) since the count started again on %1$s (underlined).</string>
+    <string name="khatm_count_starts_here">the count starts again here</string>
+    <!-- The balance tile of a khatm with a goal (owner, 2026-12-09); the figure above is a page count -->
+    <string name="khatm_balance_label_ahead">Pages ahead of the goal</string>
+    <string name="khatm_balance_label_behind">Pages behind the goal</string>
+    <string name="khatm_balance_label_even">On the goal</string>
 </resources>

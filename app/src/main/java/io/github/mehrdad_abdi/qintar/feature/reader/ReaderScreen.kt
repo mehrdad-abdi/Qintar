@@ -1,20 +1,18 @@
 package io.github.mehrdad_abdi.qintar.feature.reader
 
-import io.github.mehrdad_abdi.qintar.ui.common.MessageHost
-import io.github.mehrdad_abdi.qintar.ui.common.showUndo
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import io.github.mehrdad_abdi.qintar.domain.model.ReadContext
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -25,14 +23,15 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.outlined.SearchOff
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,45 +52,51 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import androidx.compose.material.icons.rounded.Headphones
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.mehrdad_abdi.qintar.R
+import io.github.mehrdad_abdi.qintar.domain.model.ReadContext
+import io.github.mehrdad_abdi.qintar.domain.model.SajdaType
+import io.github.mehrdad_abdi.qintar.domain.service.AyahTextFormatter
+import io.github.mehrdad_abdi.qintar.domain.service.CoverageBar
 import io.github.mehrdad_abdi.qintar.feature.player.PlayerBarViewModel
 import io.github.mehrdad_abdi.qintar.feature.player.ReaderPlayerBar
 import io.github.mehrdad_abdi.qintar.playback.DownloadState
 import io.github.mehrdad_abdi.qintar.playback.origin
-import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.mehrdad_abdi.qintar.R
-import io.github.mehrdad_abdi.qintar.domain.model.SajdaType
-import io.github.mehrdad_abdi.qintar.domain.service.AyahTextFormatter
+import io.github.mehrdad_abdi.qintar.ui.common.MessageHost
 import io.github.mehrdad_abdi.qintar.ui.common.ayahName
 import io.github.mehrdad_abdi.qintar.ui.common.bookmarkTitleText
-import io.github.mehrdad_abdi.qintar.ui.common.number
 import io.github.mehrdad_abdi.qintar.ui.common.nextRankCaption
+import io.github.mehrdad_abdi.qintar.ui.common.number
+import io.github.mehrdad_abdi.qintar.ui.common.pagesText
 import io.github.mehrdad_abdi.qintar.ui.common.rankReachedText
+import io.github.mehrdad_abdi.qintar.ui.common.showUndo
 import io.github.mehrdad_abdi.qintar.ui.common.surahFacts
 import io.github.mehrdad_abdi.qintar.ui.common.surahName
 import io.github.mehrdad_abdi.qintar.ui.designsystem.AyahRow
 import io.github.mehrdad_abdi.qintar.ui.designsystem.BasmalaRow
-import io.github.mehrdad_abdi.qintar.ui.designsystem.PartMarker
 import io.github.mehrdad_abdi.qintar.ui.designsystem.EmptyState
 import io.github.mehrdad_abdi.qintar.ui.designsystem.Hairline
+import io.github.mehrdad_abdi.qintar.ui.designsystem.MiniMeter
 import io.github.mehrdad_abdi.qintar.ui.designsystem.PageDivider
+import io.github.mehrdad_abdi.qintar.ui.designsystem.PartMarker
 import io.github.mehrdad_abdi.qintar.ui.designsystem.PositionBar
+import io.github.mehrdad_abdi.qintar.ui.designsystem.QintarShapes
 import io.github.mehrdad_abdi.qintar.ui.designsystem.QintarType
 import io.github.mehrdad_abdi.qintar.ui.designsystem.Sizes
-import io.github.mehrdad_abdi.qintar.ui.designsystem.QintarShapes
 import io.github.mehrdad_abdi.qintar.ui.designsystem.Spacing
 import io.github.mehrdad_abdi.qintar.ui.designsystem.StackedProgressRow
 import io.github.mehrdad_abdi.qintar.ui.designsystem.SurahHeader
@@ -135,6 +140,9 @@ fun ReaderScreen(
     LaunchedEffect(state.reachedRank) {
         if (state.reachedRank != null) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
     }
+    LaunchedEffect(state.khatmGoalReached) {
+        if (state.khatmGoalReached) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+    }
 
     val snackbar = remember { SnackbarHostState() }
     val bulk = state.bulk
@@ -168,7 +176,10 @@ fun ReaderScreen(
         }
     }
     val playerViewModel = player?.invoke()
-    val playerVisible = playerViewModel?.state?.collectAsStateWithLifecycle()?.value?.visible == true
+    // The height of what floats over the bottom of the text (player, pill, messages), measured, so the
+    // list can scroll its last ayah clear of it whatever shows there (owner report 2026-12-08).
+    var overlayHeight by remember { mutableStateOf(Spacing.none) }
+    val density = LocalDensity.current
 
     Box(Modifier.fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.safeDrawing)) {
         val model = state.model
@@ -221,20 +232,27 @@ fun ReaderScreen(
                                 )
                             }
                         } else {
+                            val meters = state.khatmMeters
                             PositionBar(
-                                primary = stringResource(
-                                    R.string.reader_position,
-                                    formatNumber(at.page),
-                                    formatNumber(PAGE_COUNT),
-                                    formatNumber(at.page * 100 / PAGE_COUNT),
-                                ),
+                                primary = if (state.khatmGoalReached) {
+                                    stringResource(R.string.reader_khatm_goal_done)
+                                } else {
+                                    stringResource(
+                                        R.string.reader_position,
+                                        formatNumber(at.page),
+                                        formatNumber(PAGE_COUNT),
+                                        formatNumber(at.page * 100 / PAGE_COUNT),
+                                    )
+                                },
                                 secondary = stringResource(R.string.juz_n, formatNumber(at.juz)),
                                 onClick = { viewModel.onSheet(ReaderSheet.JUMP) },
                                 modifier = Modifier.padding(horizontal = Spacing.screen),
+                                highlight = state.khatmGoalReached,
+                                below = meters?.let { { KhatmMeterRow(it, celebrating = state.khatmGoalReached) } },
                             )
                         }
                     }
-                    ReaderList(state, model, listState, viewModel, onNavigate, Modifier.weight(1f), bottomRoom = if (playerVisible) 224.dp else 112.dp)
+                    ReaderList(state, model, listState, viewModel, onNavigate, Modifier.weight(1f), bottomRoom = overlayHeight + Spacing.md)
                 }
             }
         }
@@ -244,6 +262,7 @@ fun ReaderScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
+                .onSizeChanged { overlayHeight = with(density) { it.height.toDp() } }
                 .background(Brush.verticalGradient(0f to Color.Transparent, 0.5f to colors.background))
                 .padding(start = Spacing.lg, end = Spacing.lg, top = Spacing.xl, bottom = Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
@@ -286,6 +305,40 @@ fun ReaderScreen(
 }
 
 private const val PAGE_COUNT = 604
+
+/**
+ * The khatm reader's meters (owner, 2026-12-08): today's pages against the daily goal (or just the
+ * pages, without one), then how much of the surah and juz on screen and of the whole Quran the khatm
+ * has covered. Information only; nothing here stops reading past the goal.
+ */
+@Composable
+private fun RowScope.KhatmMeterRow(meters: KhatmMeters, celebrating: Boolean) {
+    val today = stringResource(R.string.today_label)
+    val pages = pagesText(meters.todayPages)
+    val goal = meters.dailyPages
+    if (goal != null) {
+        MiniMeter(
+            value = stringResource(R.string.reader_meter_fraction, pages, pagesText(goal.toDouble())),
+            label = today,
+            description = "$today, ${stringResource(R.string.khatm_today_pages, pages, pagesText(goal.toDouble()))}",
+            progress = (meters.todayPages / goal).toFloat(),
+            done = meters.goalMet,
+            pulse = celebrating,
+        )
+    } else {
+        val label = stringResource(R.string.reader_meter_pages_today)
+        MiniMeter(value = pages, label = label, description = "$label, $pages", progress = null)
+    }
+    CoverageMeter(stringResource(R.string.reader_meter_surah), meters.surah)
+    CoverageMeter(stringResource(R.string.reader_meter_juz), meters.juz)
+    CoverageMeter(stringResource(R.string.reader_meter_quran), meters.whole)
+}
+
+@Composable
+private fun RowScope.CoverageMeter(label: String, bar: CoverageBar) {
+    val percent = stringResource(R.string.percent, formatNumber((bar.fraction * 100).toInt()))
+    MiniMeter(value = percent, label = label, description = "$label, $percent", progress = bar.fraction)
+}
 
 @Composable
 private fun readerTitle(title: ReaderTitle, current: ReaderRow.Ayah?, viewModelIndex: ReaderRowModel): String = when (title) {
@@ -381,7 +434,7 @@ private fun ReaderList(
     viewModel: ReaderViewModel,
     onNavigate: (Any) -> Unit,
     modifier: Modifier = Modifier,
-    bottomRoom: Dp = 112.dp,
+    bottomRoom: Dp,
 ) {
     val haptics = LocalHapticFeedback.current
     LazyColumn(

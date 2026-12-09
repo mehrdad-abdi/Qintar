@@ -180,7 +180,7 @@ interface KhatmDao {
     /** Everything the model carries; `created_at` is left alone. */
     @Query(
         "UPDATE khatm SET name = :name, started_day = :startedDay, daily_pages = :dailyPages, " +
-            "assumed_covered_up_to = :assumedCoveredUpTo, completed_at = :completedAt WHERE id = :id",
+            "assumed_covered_up_to = :assumedCoveredUpTo, completed_at = :completedAt, count_from = :countFrom WHERE id = :id",
     )
     suspend fun update(
         id: Long,
@@ -189,6 +189,7 @@ interface KhatmDao {
         dailyPages: Float?,
         assumedCoveredUpTo: Int,
         completedAt: Long?,
+        countFrom: Long?,
     )
 
     @Query("DELETE FROM khatm WHERE id = :id")

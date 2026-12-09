@@ -20,6 +20,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.AlertDialog
@@ -42,24 +44,32 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mehrdad_abdi.qintar.R
-import io.github.mehrdad_abdi.qintar.domain.service.KhatmDay
+import io.github.mehrdad_abdi.qintar.domain.service.CalendarWeeks
+import io.github.mehrdad_abdi.qintar.domain.service.KhatmPlanDay
 import io.github.mehrdad_abdi.qintar.domain.service.KhatmSnapshot
 import io.github.mehrdad_abdi.qintar.ui.common.ScreenTopBar
+import io.github.mehrdad_abdi.qintar.ui.common.calendarDate
 import io.github.mehrdad_abdi.qintar.ui.common.dateText
+import io.github.mehrdad_abdi.qintar.ui.common.dayOfMonthText
+import io.github.mehrdad_abdi.qintar.ui.common.monthTitle
 import io.github.mehrdad_abdi.qintar.ui.common.pagesText
 import io.github.mehrdad_abdi.qintar.ui.common.surahName
 import io.github.mehrdad_abdi.qintar.ui.designsystem.EmptyState
 import io.github.mehrdad_abdi.qintar.ui.designsystem.Hairline
+import io.github.mehrdad_abdi.qintar.ui.designsystem.KhatmDayUi
+import io.github.mehrdad_abdi.qintar.ui.designsystem.KhatmMonthGrid
 import io.github.mehrdad_abdi.qintar.ui.designsystem.QCard
 import io.github.mehrdad_abdi.qintar.ui.designsystem.QintarShapes
 import io.github.mehrdad_abdi.qintar.ui.designsystem.QintarType
@@ -72,6 +82,17 @@ import io.github.mehrdad_abdi.qintar.ui.designsystem.formatNumber
 import io.github.mehrdad_abdi.qintar.ui.navigation.KhatmDetailRoute
 import io.github.mehrdad_abdi.qintar.ui.navigation.NewKhatmRoute
 import io.github.mehrdad_abdi.qintar.ui.navigation.ReaderRoute
+import java.time.LocalDate
+import java.time.format.TextStyle
+import java.time.temporal.WeekFields
+
+const val KHATM_CALENDAR_TAG = "khatm-calendar"
+
+/** The balance tile's "Start the count again" button, shown while the balance through yesterday is behind. */
+const val KHATM_RESTART_TAG = "khatm-restart-count"
+
+/** The tile with the running balance against the goal. */
+const val KHATM_BALANCE_TAG = "khatm-balance"
 
 /** Test tag of the detail's scrolling column. */
 const val KHATM_DETAIL_TAG = "khatm-detail"
@@ -117,6 +138,18 @@ fun KhatmDetailScreen(
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.khatm_action_change_goal)) },
                                     onClick = { menuOpen = false; viewModel.onDialog(KhatmDetailDialog.DAILY_GOAL) },
+                                )
+                            }
+                            if (state.canRestartCount) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.khatm_action_restart_count)) },
+                                    onClick = { menuOpen = false; viewModel.onDialog(KhatmDetailDialog.RESTART_COUNT) },
+                                )
+                            }
+                            if (state.canRestartCount && state.calendar?.countFrom != null) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.khatm_action_count_from_start)) },
+                                    onClick = { menuOpen = false; viewModel.onCountFromStart() },
                                 )
                             }
                             DropdownMenuItem(
@@ -266,24 +299,34 @@ private fun DetailContent(
                 modifier = Modifier.weight(1f),
             )
         }
+        state.calendar?.balance?.let { balance ->
+            // Owner, 2026-12-09: the balance as a figure of its own, red past four days of the goal
+            // behind, with the way out beside it.
+            val calendar = state.calendar
+            StatTile(
+                value = pagesText(kotlin.math.abs(balance)),
+                label = stringResource(
+                    when {
+                        balance > BALANCE_EPSILON -> R.string.khatm_balance_label_ahead
+                        balance < -BALANCE_EPSILON -> R.string.khatm_balance_label_behind
+                        else -> R.string.khatm_balance_label_even
+                    },
+                ),
+                alert = calendar.farBehind,
+                modifier = Modifier.fillMaxWidth().testTag(KHATM_BALANCE_TAG),
+                action = if (calendar.behind && state.canRestartCount) {
+                    {
+                        TextButton(
+                            onClick = { viewModel.onDialog(KhatmDetailDialog.RESTART_COUNT) },
+                            modifier = Modifier.heightIn(min = Sizes.touchTarget).testTag(KHATM_RESTART_TAG),
+                        ) { Text(stringResource(R.string.khatm_action_restart_count), style = QintarType.Label) }
+                    }
+                } else null,
+            )
+        }
 
-        Column {
-            SectionHeader(stringResource(R.string.khatm_recent_days))
-            Spacer(Modifier.height(Spacing.sm))
-            QCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = Spacing.xs)) {
-                if (state.recentDays.isEmpty()) {
-                    Text(
-                        stringResource(R.string.khatm_no_days),
-                        style = QintarType.Body,
-                        color = colors.onSurfaceVariant,
-                        modifier = Modifier.padding(Spacing.card),
-                    )
-                }
-                state.recentDays.forEachIndexed { i, day ->
-                    if (i > 0) Hairline(Modifier.padding(horizontal = Spacing.card))
-                    DayRow(day)
-                }
-            }
+        state.calendar?.let { calendar ->
+            KhatmCalendarSection(calendar, onPrevious = viewModel::onPreviousMonth, onNext = viewModel::onNextMonth)
         }
     }
 }
@@ -291,20 +334,120 @@ private fun DetailContent(
 @Composable
 private fun percent(fraction: Float): String = percentText(fraction)
 
+/**
+ * The khatm's days as a month (owner, 2026-12-08), in the chosen calendar and week start: pages read
+ * over the daily goal, and the running balance since the start. Months step from the khatm's first to
+ * its last; the goal of today applies to every day, so a changed goal redraws the whole month.
+ */
 @Composable
-private fun DayRow(day: KhatmDay) {
+private fun KhatmCalendarSection(calendar: KhatmCalendar, onPrevious: () -> Unit, onNext: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget).padding(horizontal = Spacing.card),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(dateText(day.day), style = QintarType.Body, color = colors.onSurface, modifier = Modifier.weight(1f))
-        Text(
-            stringResource(R.string.khatm_day_row, formatNumber(day.ayahs), pagesText(day.pages)),
-            style = QintarType.Numeric,
-            color = colors.onSurfaceVariant,
+    val locale = LocalConfiguration.current.locales[0]
+    val firstDay = calendar.weekStart.firstDay(WeekFields.of(locale).firstDayOfWeek)
+    val days = calendar.days
+    val leadingBlanks = if (days.isEmpty()) 0 else CalendarWeeks.monthGrid(days.first().day, days.last().day, firstDay).first().takeWhile { it == null }.size
+    val cells = days.map { day -> khatmDayUi(day, calendar.today, countStart = day.day == calendar.countFrom) }
+    Column(Modifier.testTag(KHATM_CALENDAR_TAG)) {
+        SectionHeader(stringResource(R.string.khatm_calendar_title))
+        Spacer(Modifier.height(Spacing.sm))
+        QCard(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onPrevious, enabled = calendar.canGoBack, modifier = Modifier.size(Sizes.touchTarget)) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        stringResource(R.string.insights_previous_month),
+                        tint = if (calendar.canGoBack) colors.onSurface else colors.outlineVariant,
+                    )
+                }
+                Text(
+                    monthTitle(calendar.month),
+                    style = QintarType.BodyStrong,
+                    color = colors.onSurface,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = onNext, enabled = calendar.canGoNext, modifier = Modifier.size(Sizes.touchTarget)) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        stringResource(R.string.insights_next_month),
+                        tint = if (calendar.canGoNext) colors.onSurface else colors.outlineVariant,
+                    )
+                }
+            }
+            KhatmMonthGrid(
+                weekdayLabels = CalendarWeeks.weekdays(firstDay).map { it.getDisplayName(TextStyle.NARROW, locale) },
+                leadingBlanks = leadingBlanks,
+                days = cells,
+            )
+            Spacer(Modifier.height(Spacing.sm))
+            val countFrom = calendar.countFrom
+            Text(
+                when {
+                    !calendar.hasGoal -> stringResource(R.string.khatm_calendar_legend)
+                    countFrom != null -> stringResource(R.string.khatm_calendar_legend_restarted, calendarDate(countFrom))
+                    else -> stringResource(R.string.khatm_calendar_legend_goal)
+                },
+                style = QintarType.Caption,
+                color = colors.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** Balances this close to zero are on the goal: fractional pages leave dust. */
+private const val BALANCE_EPSILON = 0.05
+
+@Composable
+private fun khatmDayUi(day: KhatmPlanDay, today: LocalDate, countStart: Boolean): KhatmDayUi {
+    val future = day.day > today
+    val read = pagesText(day.pages)
+    val name = calendarDate(day.day, year = false)
+    val expected = day.expected
+    val balance = day.balance
+    if (future) return KhatmDayUi(dayLabel = dayOfMonthText(day.day), pages = null, contentDescription = name)
+    if (expected == null) {
+        val any = day.pages > 0.0
+        return KhatmDayUi(
+            dayLabel = dayOfMonthText(day.day),
+            pages = if (any) read else null,
+            isToday = day.day == today,
+            contentDescription = if (any) "$name, ${stringResource(R.string.khatm_calendar_pages, read)}" else name,
         )
     }
+    val goal = pagesText(expected)
+    // Before the count was started again: the pages over the goal, without a balance.
+    if (balance == null) {
+        return KhatmDayUi(
+            dayLabel = dayOfMonthText(day.day),
+            pages = stringResource(R.string.reader_meter_fraction, read, goal),
+            nothingRead = day.pages <= 0.0,
+            isToday = day.day == today,
+            contentDescription = "$name, ${stringResource(R.string.khatm_today_pages, read, goal)}",
+        )
+    }
+    val amount = pagesText(kotlin.math.abs(balance))
+    val (balanceText, balanceSaid) = when {
+        balance > BALANCE_EPSILON ->
+            stringResource(R.string.khatm_balance_ahead, amount) to stringResource(R.string.khatm_calendar_ahead, amount)
+        balance < -BALANCE_EPSILON ->
+            stringResource(R.string.khatm_balance_short, amount) to stringResource(R.string.khatm_calendar_to_read, amount)
+        else -> pagesText(0.0) to stringResource(R.string.khatm_calendar_on_goal)
+    }
+    return KhatmDayUi(
+        dayLabel = dayOfMonthText(day.day),
+        pages = stringResource(R.string.reader_meter_fraction, read, goal),
+        nothingRead = day.pages <= 0.0,
+        balance = balanceText,
+        ahead = balance > BALANCE_EPSILON,
+        isToday = day.day == today,
+        countStart = countStart,
+        contentDescription = listOfNotNull(
+            name,
+            stringResource(R.string.khatm_today_pages, read, goal),
+            balanceSaid,
+            if (countStart) stringResource(R.string.khatm_count_starts_here) else null,
+        ).joinToString(", "),
+    )
 }
 
 /** 30 cells, one per juz, tinted by how much of the juz the khatm has covered. */
@@ -393,6 +536,15 @@ private fun DetailDialogs(state: KhatmDetailUiState, viewModel: KhatmDetailViewM
                 containerColor = MaterialTheme.colorScheme.surface,
             )
         }
+        KhatmDetailDialog.RESTART_COUNT -> AlertDialog(
+            onDismissRequest = { viewModel.onDialog(null) },
+            title = { Text(stringResource(R.string.khatm_restart_title), style = QintarType.Title) },
+            text = { Text(stringResource(R.string.khatm_restart_message), style = QintarType.Body) },
+            confirmButton = { TextButton(onClick = viewModel::onRestartCount) { Text(stringResource(R.string.khatm_restart_confirm)) } },
+            dismissButton = { TextButton(onClick = { viewModel.onDialog(null) }) { Text(stringResource(R.string.action_cancel)) } },
+            shape = QintarShapes.Card,
+            containerColor = MaterialTheme.colorScheme.surface,
+        )
         KhatmDetailDialog.DELETE -> AlertDialog(
             onDismissRequest = { viewModel.onDialog(null) },
             title = { Text(stringResource(R.string.khatm_delete_title), style = QintarType.Title) },

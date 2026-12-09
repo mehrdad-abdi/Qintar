@@ -276,8 +276,15 @@ class LegacyMigrationTest {
         assertEquals(listOf("Daily", "Friday"), groups.map { it.name })
         val (daily, friday) = groups.map { it.id }
 
-        val bookmarks = stores.bookmarks.bookmarks().sortedBy { it.sortIndex }
+        // In v1's creation order. Positions count within each group and, apart, among the groups and the
+        // bookmarks without one (the Bookmarks list's "My order").
+        val bookmarks = stores.bookmarks.bookmarks().sortedWith(compareBy({ it.createdAt }, { it.id }))
         assertEquals(listOf(BookmarkKind.RANGE, BookmarkKind.SURAH, BookmarkKind.PAGE, BookmarkKind.AYAH), bookmarks.map { it.kind })
+        assertEquals(
+            "a group keeps v1's order",
+            listOf(BookmarkKind.RANGE, BookmarkKind.SURAH),
+            bookmarks.filter { it.groupId == daily }.sortedBy { it.sortIndex }.map { it.kind },
+        )
         assertEquals(
             listOf(AyahRange(index.ayahId(2, 255)!!, index.ayahId(2, 257)!!), index.surahRange(36), index.pageRange(293), AyahRange.of(1, 1)),
             bookmarks.map { it.range },
@@ -511,7 +518,7 @@ class LegacyMigrationTest {
         val bookmarks = stores.bookmarks.bookmarks()
         assertEquals(
             listOf(BookmarkKind.AYAH, BookmarkKind.SURAH, BookmarkKind.RANGE, BookmarkKind.PAGE),
-            bookmarks.sortedBy { it.sortIndex }.map { it.kind },
+            bookmarks.sortedWith(compareBy({ it.createdAt }, { it.id })).map { it.kind },
         )
         assertEquals(setOf("Daily", "Friday"), stores.bookmarks.groups().map { it.name }.toSet())
         val kursi = bookmarks.single { it.kind == BookmarkKind.AYAH }

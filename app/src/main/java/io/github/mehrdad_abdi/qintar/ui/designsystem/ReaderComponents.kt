@@ -1,5 +1,6 @@
 package io.github.mehrdad_abdi.qintar.ui.designsystem
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,14 +42,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -393,39 +397,104 @@ fun PositionBar(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     secondary: String? = null,
+    /** [primary] stands out in gold: a goal just met. */
+    highlight: Boolean = false,
+    /** A second row under the position, such as the khatm reader's [MiniMeter]s. */
+    below: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget),
+        modifier = modifier.fillMaxWidth(),
         shape = QintarShapes.Inner,
         color = colors.surfaceContainer,
         contentColor = colors.onSurface,
     ) {
-        Row(
-            modifier = Modifier.padding(start = Spacing.lg, end = Spacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                primary,
-                style = QintarType.Label.copy(fontFeatureSettings = "tnum"),
-                color = colors.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (secondary != null) {
-                Text(secondary, style = QintarType.Label.copy(fontFeatureSettings = "tnum"), color = colors.onSurfaceVariant, maxLines = 1)
+        Column {
+            Row(
+                modifier = Modifier.heightIn(min = Sizes.touchTarget).padding(start = Spacing.lg, end = Spacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    primary,
+                    style = QintarType.Label.copy(fontFeatureSettings = "tnum"),
+                    color = if (highlight) QintarTheme.extendedColors.goldInk else colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (secondary != null) {
+                    Text(secondary, style = QintarType.Label.copy(fontFeatureSettings = "tnum"), color = colors.onSurfaceVariant, maxLines = 1)
+                }
+                Icon(
+                    Icons.Rounded.KeyboardArrowDown,
+                    stringResource(R.string.position_bar_open),
+                    tint = colors.onSurfaceVariant,
+                    modifier = Modifier.padding(start = Spacing.xs).size(Sizes.iconSmall),
+                )
             }
-            Icon(
-                Icons.Rounded.KeyboardArrowDown,
-                stringResource(R.string.position_bar_open),
-                tint = colors.onSurfaceVariant,
-                modifier = Modifier.padding(start = Spacing.xs).size(Sizes.iconSmall),
-            )
+            if (below != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                    content = below,
+                )
+            }
         }
     }
 }
+
+/**
+ * One of the khatm reader's meters: a small gold ring, a value over a label ("2/4" over "Today").
+ * [progress] null shows the value and label alone. [done] fills the ring and puts a tick in it;
+ * [pulse] going true scales the ring up once and back, as the pill's mark does for a new rank.
+ * TalkBack reads [description].
+ */
+@Composable
+fun RowScope.MiniMeter(
+    value: String,
+    label: String,
+    description: String,
+    progress: Float?,
+    modifier: Modifier = Modifier,
+    done: Boolean = false,
+    pulse: Boolean = false,
+) {
+    val scale = remember { Animatable(1f) }
+    LaunchedEffect(pulse) {
+        if (pulse) {
+            scale.snapTo(MINI_METER_PULSE_SCALE)
+            scale.animateTo(1f, tween(durationMillis = 600))
+        }
+    }
+    Row(
+        modifier = modifier.weight(1f).clearAndSetSemantics { contentDescription = description },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+    ) {
+        if (progress != null) {
+            ProgressRing(
+                progress = if (done) 1f else progress,
+                size = Sizes.meterRing,
+                strokeWidth = Sizes.meterStroke,
+                // The bar is surfaceContainer, the ring's usual track: one step up keeps it visible.
+                track = MaterialTheme.colorScheme.surfaceContainerHighest,
+                modifier = Modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value },
+            ) {
+                if (done) {
+                    Icon(Icons.Rounded.Check, null, tint = QintarTheme.extendedColors.goldInk, modifier = Modifier.size(Sizes.meterIcon))
+                }
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Text(value, style = QintarType.Numeric, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, style = QintarType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+private const val MINI_METER_PULSE_SCALE = 1.35f
 
 /**
  * Floating audio control, shown only while audio is active:

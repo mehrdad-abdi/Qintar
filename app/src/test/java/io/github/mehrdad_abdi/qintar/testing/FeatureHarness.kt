@@ -240,6 +240,7 @@ fun DomainFixture.khatmDetailViewModel(id: Long, io: CoroutineDispatcher) = Khat
     index = { index },
     khatmProgress = { khatmProgress },
     khatms = khatms,
+    prefs = prefs,
     io = io,
 )
 

@@ -8,6 +8,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
+import io.github.mehrdad_abdi.qintar.ui.designsystem.ScreenFrame
 import io.github.mehrdad_abdi.qintar.feature.bookmarks.BookmarkEditorScreen
 import io.github.mehrdad_abdi.qintar.feature.bookmarks.BookmarksScreen
 import io.github.mehrdad_abdi.qintar.feature.bookmarks.GroupEditorScreen
@@ -49,41 +50,49 @@ fun QintarNavHost(
 
     NavHost(navController = navController, startDestination = startDestination, modifier = modifier) {
         // ---- Bottom navigation tabs -------------------------------------------------------
-        composable<TodayRoute> { TodayScreen(onNavigate, migrationNotice = { hiltViewModel() }) } // feature/today
-        composable<ReadRoute> { ReadScreen(onNavigate) }                 // feature/read
-        composable<BookmarksRoute> { BookmarksScreen(onNavigate) }       // feature/bookmarks
-        composable<InsightsRoute> { InsightsScreen(onNavigate) }         // feature/insights
+        // Today, Read, Insights and Settings lay themselves out in two panes on a wide window; every
+        // other screen keeps one column (§5.12).
+        composable<TodayRoute> { ScreenFrame(wide = true) { TodayScreen(onNavigate, migrationNotice = { hiltViewModel() }) } } // feature/today
+        composable<ReadRoute> { ScreenFrame(wide = true) { ReadScreen(onNavigate) } }                 // feature/read
+        composable<BookmarksRoute> { ScreenFrame(wide = false) { BookmarksScreen(onNavigate) } }      // feature/bookmarks
+        composable<InsightsRoute> { ScreenFrame(wide = true) { InsightsScreen(onNavigate) } }         // feature/insights
 
         // ---- Full-screen destinations (no bottom bar) ---------------------------------------
         composable<ReaderRoute> { entry ->                               // feature/reader
-            ReaderScreen(entry.toRoute<ReaderRoute>(), onBack, onNavigate, player = player)
+            ScreenFrame(wide = false) { ReaderScreen(entry.toRoute<ReaderRoute>(), onBack, onNavigate, player = player) }
         }
         composable<KhatmDetailRoute> { entry ->                          // feature/khatm
-            KhatmDetailScreen(entry.toRoute<KhatmDetailRoute>(), onBack, onNavigate)
+            ScreenFrame(wide = false) { KhatmDetailScreen(entry.toRoute<KhatmDetailRoute>(), onBack, onNavigate) }
         }
-        composable<KhatmListRoute> { KhatmListScreen(onBack, onNavigate) }   // feature/khatm
-        composable<NewKhatmRoute> { NewKhatmScreen(onBack, onNavigate) }     // feature/khatm
+        composable<KhatmListRoute> { ScreenFrame(wide = false) { KhatmListScreen(onBack, onNavigate) } }   // feature/khatm
+        composable<NewKhatmRoute> { ScreenFrame(wide = false) { NewKhatmScreen(onBack, onNavigate) } }     // feature/khatm
         composable<BookmarkEditorRoute> { entry ->                       // feature/bookmarks
-            BookmarkEditorScreen(entry.toRoute<BookmarkEditorRoute>(), onBack, onNavigate)
+            ScreenFrame(wide = false) { BookmarkEditorScreen(entry.toRoute<BookmarkEditorRoute>(), onBack, onNavigate) }
         }
         composable<ArrangeRoute> { entry ->                              // feature/bookmarks
-            io.github.mehrdad_abdi.qintar.feature.bookmarks.ArrangeScreen(entry.toRoute<ArrangeRoute>(), onBack, onNavigate)
+            ScreenFrame(wide = false) {
+                io.github.mehrdad_abdi.qintar.feature.bookmarks.ArrangeScreen(entry.toRoute<ArrangeRoute>(), onBack, onNavigate)
+            }
         }
         composable<GroupEditorRoute> { entry ->                          // feature/bookmarks
-            GroupEditorScreen(entry.toRoute<GroupEditorRoute>(), onBack, onNavigate)
+            ScreenFrame(wide = false) { GroupEditorScreen(entry.toRoute<GroupEditorRoute>(), onBack, onNavigate) }
         }
         composable<DayDetailRoute> { entry ->                            // feature/insights
-            DayDetailScreen(entry.toRoute<DayDetailRoute>(), onBack, onNavigate)
+            ScreenFrame(wide = false) { DayDetailScreen(entry.toRoute<DayDetailRoute>(), onBack, onNavigate) }
         }
-        composable<SettingsRoute> { SettingsScreen(onBack, onNavigate) } // feature/settings
-        composable<LicencesRoute> { LicencesScreen(onBack) }             // feature/settings
-        composable<DiagnosticsRoute> { io.github.mehrdad_abdi.qintar.feature.settings.DiagnosticsScreen(onBack) } // feature/settings
+        composable<SettingsRoute> { ScreenFrame(wide = true) { SettingsScreen(onBack, onNavigate) } } // feature/settings
+        composable<LicencesRoute> { ScreenFrame(wide = false) { LicencesScreen(onBack) } }             // feature/settings
+        composable<DiagnosticsRoute> {                                   // feature/settings
+            ScreenFrame(wide = false) { io.github.mehrdad_abdi.qintar.feature.settings.DiagnosticsScreen(onBack) }
+        }
         composable<OnboardingRoute> {                                    // feature/onboarding
-            OnboardingScreen(
-                onFinished = {
-                    navController.navigate(TodayRoute) { popUpTo<OnboardingRoute> { inclusive = true } }
-                },
-            )
+            ScreenFrame(wide = false) {
+                OnboardingScreen(
+                    onFinished = {
+                        navController.navigate(TodayRoute) { popUpTo<OnboardingRoute> { inclusive = true } }
+                    },
+                )
+            }
         }
     }
 }

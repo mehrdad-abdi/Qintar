@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToNode
@@ -29,7 +30,9 @@ import io.github.mehrdad_abdi.qintar.ui.navigation.ReaderRoute
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import androidx.compose.ui.test.hasTestTag
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -68,7 +71,8 @@ class KhatmScreensTest {
 
         compose.onNodeWithText("Personal").assertIsDisplayed()
         compose.onNodeWithText("Ramadan").assertIsDisplayed()
-        compose.onNodeWithText("4 pages a day").assertIsDisplayed()
+        // The goal shows in today's bar: "Today, 0 of 4 pages".
+        compose.onNodeWithContentDescription("Today, 0 of 4 pages").assertIsDisplayed()
         compose.onNodeWithTag(KHATM_LIST_TAG).performScrollToNode(hasText("Old one"))
         compose.onNodeWithText("Old one").assertIsDisplayed()
         compose.onNodeWithText("Completed").assertIsDisplayed()
@@ -137,6 +141,50 @@ class KhatmScreensTest {
         val goal = runBlocking { app.khatms.start("Goal", dailyPages = 4f) }
         openDetail(goal.id)
         compose.onNodeWithContentDescription("Today, 0 of 4 pages").assertIsDisplayed()
+    }
+
+    @Test
+    fun `the detail shows the month with today's pages over the goal and the balance, said in full`() {
+        val goal = runBlocking {
+            val k = app.khatms.start("Goal", dailyPages = 1f)
+            app.tracker.markRange(app.index.pageRange(1), ReadContext.Khatm(k.id), ReadMethod.BULK, RangeMode.FILL)
+            app.tracker.markRange(app.index.pageRange(2), ReadContext.Khatm(k.id), ReadMethod.BULK, RangeMode.FILL)
+            k
+        }
+        openDetail(goal.id)
+        compose.onNodeWithTag(KHATM_DETAIL_TAG).performScrollToNode(hasTestTag(KHATM_CALENDAR_TAG))
+
+        compose.onNodeWithText("Daily readings").assertExists()
+        compose.onNodeWithContentDescription("2 of 1 pages, 1 pages ahead", substring = true).assertExists()
+        compose.onNodeWithText("2/1", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `a khatm behind its goal offers to start the count again, confirms it, then marks the day`() {
+        val khatm = runBlocking {
+            val today = app.clock.today()
+            app.clock.set(today.minusDays(3).atTime(9, 0))
+            val k = app.khatms.start("Late", dailyPages = 4f)
+            app.clock.set(today.atTime(9, 0))
+            k
+        }
+        openDetail(khatm.id)
+        compose.onNodeWithContentDescription("Pages behind the goal, 16").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag(KHATM_RESTART_TAG).performScrollTo().performClick()
+        compose.onNodeWithText("Start the count again from today?").assertIsDisplayed()
+        assertNull("nothing changes before confirming", runBlocking { app.khatmStore.khatms() }.single().countFrom)
+        compose.onNodeWithText("Start again").performClick()
+
+        compose.waitForIdle()
+        assertEquals(app.clock.today(), runBlocking { app.khatmStore.khatms() }.single().countFrom)
+        compose.onNodeWithTag(KHATM_DETAIL_TAG).performScrollToNode(hasTestTag(KHATM_CALENDAR_TAG))
+        compose.onNodeWithText("since the count started again", substring = true).assertExists()
+        compose.onNodeWithContentDescription("the count starts again here", substring = true).assertExists()
+
+        compose.onNodeWithContentDescription("More actions").performClick()
+        compose.onNodeWithText("Count from the start").performClick()
+        compose.waitForIdle()
+        assertNull(runBlocking { app.khatmStore.khatms() }.single().countFrom)
     }
 
     @Test

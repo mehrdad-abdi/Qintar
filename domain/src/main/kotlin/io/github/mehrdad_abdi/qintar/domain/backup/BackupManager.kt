@@ -138,7 +138,8 @@ class BackupManager @Inject constructor(
         val khatmIds = data.khatms.associate { khatm ->
             // The start day is left out: a carry-over from v1 that is repeated on a later day dates a
             // khatm without readings "today", and it is still the same khatm.
-            val same = freeKhatms.firstOrNull { it.copy(id = khatm.id, startedDay = khatm.startedDay) == khatm }
+            // The count's restart day is left out too: a khatm restarted since it was exported is the same khatm.
+            val same = freeKhatms.firstOrNull { it.copy(id = khatm.id, startedDay = khatm.startedDay, countFrom = khatm.countFrom) == khatm }
             khatm.id to if (same != null) {
                 freeKhatms.remove(same)
                 reused++
@@ -150,8 +151,19 @@ class BackupManager @Inject constructor(
         val khatmsAdded = data.khatms.size - reused
 
         val deviceGroups = bookmarks.groups()
+        val deviceBookmarks = bookmarks.bookmarks()
+        val deviceHadBookmarks = deviceGroups.isNotEmpty() || deviceBookmarks.isNotEmpty()
+
+        // "My order" (owner, 2026-11-25): the top level (groups and bookmarks without a group) is one
+        // sequence of positions, and each group's bookmarks another. The file's items keep their own
+        // order and go after the device's, in the top level and inside a group the device already has.
+        val deviceTop = deviceGroups.map { it.sortIndex } + deviceBookmarks.filter { it.groupId == null }.map { it.sortIndex }
+        var nextTop = (deviceTop.maxOrNull() ?: -1) + 1
+        val fileTop = data.groups.map { TopKey(group = it.id) to it.sortIndex } +
+            data.bookmarks.filter { it.groupId == null }.map { TopKey(bookmark = it.id) to it.sortIndex }
+        val topPosition = fileTop.sortedBy { it.second }.associate { (key, _) -> key to nextTop++ }
+
         val freeGroups = deviceGroups.toMutableList()
-        var groupSort = (deviceGroups.maxOfOrNull { it.sortIndex } ?: -1) + 1
         var groupsAdded = 0
         val groupIds = data.groups.sortedBy { it.sortIndex }.associate { group ->
             val same = freeGroups.firstOrNull { it.name == group.name && it.description == group.description && it.schedule == group.schedule }
@@ -161,14 +173,16 @@ class BackupManager @Inject constructor(
                 same.id
             } else {
                 groupsAdded++
-                bookmarks.insertGroup(group.copy(id = 0, sortIndex = groupSort++))
+                bookmarks.insertGroup(group.copy(id = 0, sortIndex = topPosition.getValue(TopKey(group = group.id))))
             }
         }
 
-        // Imported bookmarks go after the device's own in the custom order, keeping their relative order.
-        val deviceBookmarks = bookmarks.bookmarks()
         val freeBookmarks = deviceBookmarks.toMutableList()
-        var bookmarkSort = (deviceBookmarks.maxOfOrNull { it.sortIndex } ?: -1) + 1
+        // The next position in each group on the device: after its own bookmarks, or 0 in a new group.
+        val nextInGroup = deviceBookmarks.filter { it.groupId != null }
+            .groupBy { it.groupId!! }
+            .mapValues { (_, inGroup) -> inGroup.maxOf { it.sortIndex } + 1 }
+            .toMutableMap()
         var bookmarksAdded = 0
         val bookmarkIds = data.bookmarks.sortedBy { it.sortIndex }.associate { bookmark ->
             val groupId = bookmark.groupId?.let(groupIds::getValue)
@@ -183,9 +197,18 @@ class BackupManager @Inject constructor(
                 same.id
             } else {
                 bookmarksAdded++
-                bookmarks.insertBookmark(bookmark.copy(id = 0, groupId = groupId, sortIndex = bookmarkSort++))
+                val position = if (groupId == null) {
+                    topPosition.getValue(TopKey(bookmark = bookmark.id))
+                } else {
+                    nextInGroup.getOrDefault(groupId, 0).also { nextInGroup[groupId] = it + 1 }
+                }
+                bookmarks.insertBookmark(bookmark.copy(id = 0, groupId = groupId, sortIndex = position))
             }
         }
+
+        // A device that had no bookmarks takes the file's choice of order too, or its arrangement would
+        // not show; otherwise the device's preferences stand.
+        if (!deviceHadBookmarks) data.prefs?.let { file -> prefs.update { it.copy(bookmarkSort = file.bookmarkSort) } }
 
         fun remap(context: ReadContext): ReadContext = when (context) {
             is ReadContext.Khatm -> ReadContext.Khatm(khatmIds[context.id] ?: orphan(context.id))
@@ -247,6 +270,9 @@ class BackupManager @Inject constructor(
         legacyMigrationState = current.legacyMigrationState,
         lastBrowseAyahId = current.lastBrowseAyahId,
     )
+
+    /** A group or a bookmark without a group of the file: an entry of its top level. */
+    private data class TopKey(val group: Long? = null, val bookmark: Long? = null)
 
     private data class EventKey(val ayahId: AyahId, val readAt: Instant, val kind: ContextKind, val method: ReadMethod)
 

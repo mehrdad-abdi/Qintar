@@ -91,6 +91,8 @@ import io.github.mehrdad_abdi.qintar.ui.designsystem.Spacing
 import io.github.mehrdad_abdi.qintar.ui.designsystem.StackedProgressRow
 import io.github.mehrdad_abdi.qintar.ui.designsystem.WeekDayUi
 import io.github.mehrdad_abdi.qintar.ui.designsystem.WeekStrip
+import io.github.mehrdad_abdi.qintar.ui.designsystem.LocalScreenLayout
+import io.github.mehrdad_abdi.qintar.ui.designsystem.TwoPanes
 import io.github.mehrdad_abdi.qintar.ui.designsystem.ayahCount
 import io.github.mehrdad_abdi.qintar.ui.designsystem.formatNumber
 import io.github.mehrdad_abdi.qintar.ui.designsystem.localizeDigits
@@ -149,79 +151,64 @@ fun TodayScreen(
         if (state.reachedRank != null) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
     }
     Box(Modifier.fillMaxSize().background(colors.background)) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-            .verticalScroll(rememberScrollState())
-            .testTag(TODAY_CONTENT_TAG),
-    ) {
-        if (state.loading) return@Column
-        val locale = LocalConfiguration.current.locales[0]
-        val refreshLabel = stringResource(R.string.today_refresh)
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = Spacing.screen, end = Spacing.sm, top = Spacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                io.github.mehrdad_abdi.qintar.ui.common.calendarDate(state.day, weekday = true, year = false),
-                style = QintarType.Title,
-                color = colors.onSurface,
-                // A tap re-checks the day: after a night in the background it may be stale (notes item 41).
-                modifier = Modifier.weight(1f).clickable(onClickLabel = refreshLabel, onClick = viewModel::onRefreshDay).testTag(TODAY_DATE_TAG),
-            )
-            IconButton(onClick = { onNavigate(SettingsRoute) }, modifier = Modifier.size(Sizes.touchTarget)) {
-                Icon(Icons.Outlined.Settings, stringResource(R.string.screen_settings), tint = colors.onSurfaceVariant)
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+            if (state.loading) return@Column
+            val notice = migrationNotice()
+            val onLog = { logging = true }
+            if (LocalScreenLayout.current.twoPanes) {
+                // A wide window (§5.12): the day beside what to read next, each scrolling on its own.
+                TodayHeader(state, onNavigate, viewModel)
+                TwoPanes(
+                    Modifier.fillMaxSize().padding(horizontal = Spacing.screen),
+                    start = { pane ->
+                        Column(
+                            pane.verticalScroll(rememberScrollState()).testTag(TODAY_CONTENT_TAG),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Spacer(Modifier.height(Spacing.sm))
+                            TodayHero(state, onNavigate, viewModel)
+                            Spacer(Modifier.height(Spacing.xl))
+                        }
+                    },
+                    end = { pane ->
+                        Column(pane.verticalScroll(rememberScrollState())) {
+                            // Its gap below is part of the card, so a hidden notice leaves none.
+                            notice?.let { MigrationNoticeCard(it, Modifier.padding(bottom = Spacing.betweenSections)) }
+                            TodayPlans(state, onNavigate, viewModel)
+                            Spacer(Modifier.height(Spacing.xl))
+                            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                                BrowseButton(onNavigate, Modifier.weight(1f))
+                                LogButton(onLog, Modifier.weight(1f))
+                            }
+                            Spacer(Modifier.height(Spacing.xl))
+                        }
+                    },
+                )
+            } else {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).testTag(TODAY_CONTENT_TAG)) {
+                    TodayHeader(state, onNavigate, viewModel)
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.screen),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        notice?.let {
+                            Spacer(Modifier.height(Spacing.md))
+                            MigrationNoticeCard(it)
+                        }
+                        Spacer(Modifier.height(Spacing.lg))
+                        TodayHero(state, onNavigate, viewModel)
+                        Spacer(Modifier.height(Spacing.betweenSections))
+                        TodayPlans(state, onNavigate, viewModel)
+                        Spacer(Modifier.height(Spacing.xl))
+                        BrowseButton(onNavigate, Modifier.fillMaxWidth())
+                        Spacer(Modifier.height(Spacing.sm))
+                        LogButton(onLog, Modifier.fillMaxWidth())
+                        Spacer(Modifier.height(Spacing.xl))
+                    }
+                }
             }
         }
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.screen),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            migrationNotice()?.let { notice ->
-                Spacer(Modifier.height(Spacing.md))
-                MigrationNoticeCard(notice)
-            }
-            Spacer(Modifier.height(Spacing.lg))
-            Column(
-                Modifier.fillMaxWidth().clickable(onClickLabel = refreshLabel, onClick = viewModel::onRefreshDay),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) { RankSummary(state) }
-            // Every reading of today, where an unwanted one is deleted (owner, 2026-11-22).
-            TextButton(
-                onClick = { onNavigate(DayDetailRoute(state.day.toString())) },
-                modifier = Modifier.heightIn(min = Sizes.touchTarget).testTag(TODAY_READINGS_TAG),
-            ) { Text(stringResource(R.string.todays_readings), style = QintarType.Label) }
-            Spacer(Modifier.height(Spacing.md))
-            StreakCard(state, locale, onClick = { onNavigate(InsightsRoute) })
-            Spacer(Modifier.height(Spacing.betweenSections))
-            KhatmSection(state, onNavigate, viewModel)
-            Spacer(Modifier.height(Spacing.betweenSections))
-            NowSection(state, onNavigate)
-            Spacer(Modifier.height(Spacing.xl))
-            OutlinedButton(
-                onClick = { onNavigate(ReadRoute) },
-                modifier = Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget),
-                border = BorderStroke(Sizes.hairline, colors.outlineVariant),
-            ) {
-                Icon(Icons.AutoMirrored.Outlined.MenuBook, null, modifier = Modifier.size(Sizes.iconSmall))
-                Spacer(Modifier.size(Spacing.sm))
-                Text(stringResource(R.string.today_browse_quran), style = QintarType.Label)
-            }
-            Spacer(Modifier.height(Spacing.sm))
-            OutlinedButton(
-                onClick = { logging = true },
-                modifier = Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget).testTag(TODAY_LOG_TAG),
-                border = BorderStroke(Sizes.hairline, colors.outlineVariant),
-            ) {
-                Icon(Icons.Outlined.EditNote, null, modifier = Modifier.size(Sizes.iconSmall))
-                Spacer(Modifier.size(Spacing.sm))
-                Text(stringResource(R.string.today_log_reading), style = QintarType.Label)
-            }
-            Spacer(Modifier.height(Spacing.xl))
-        }
-    }
-    MessageHost(snackbar, Modifier.align(Alignment.BottomCenter))
+        MessageHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
     if (logging) {
         val log = logViewModel()
@@ -234,12 +221,91 @@ fun TodayScreen(
     }
 }
 
+/** The date (a tap re-checks the day) and the way to Settings. */
+@Composable
+private fun TodayHeader(state: TodayUiState, onNavigate: (Any) -> Unit, viewModel: TodayViewModel) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = Spacing.screen, end = Spacing.sm, top = Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            io.github.mehrdad_abdi.qintar.ui.common.calendarDate(state.day, weekday = true, year = false),
+            style = QintarType.Title,
+            color = colors.onSurface,
+            // A tap re-checks the day: after a night in the background it may be stale (notes item 41).
+            modifier = Modifier
+                .weight(1f)
+                .clickable(onClickLabel = stringResource(R.string.today_refresh), onClick = viewModel::onRefreshDay)
+                .testTag(TODAY_DATE_TAG),
+        )
+        IconButton(onClick = { onNavigate(SettingsRoute) }, modifier = Modifier.size(Sizes.touchTarget)) {
+            Icon(Icons.Outlined.Settings, stringResource(R.string.screen_settings), tint = colors.onSurfaceVariant)
+        }
+    }
+}
+
+/** The day itself: count, ring, rank and ladder, the way to today's readings, and the week. */
+@Composable
+private fun ColumnScope.TodayHero(state: TodayUiState, onNavigate: (Any) -> Unit, viewModel: TodayViewModel) {
+    val locale = LocalConfiguration.current.locales[0]
+    Column(
+        Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.today_refresh), onClick = viewModel::onRefreshDay),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) { RankSummary(state) }
+    // Every reading of today, where an unwanted one is deleted (owner, 2026-11-22).
+    TextButton(
+        onClick = { onNavigate(DayDetailRoute(state.day.toString())) },
+        modifier = Modifier.heightIn(min = Sizes.touchTarget).testTag(TODAY_READINGS_TAG),
+    ) { Text(stringResource(R.string.todays_readings), style = QintarType.Label) }
+    Spacer(Modifier.height(Spacing.md))
+    StreakCard(state, locale, onClick = { onNavigate(InsightsRoute) })
+}
+
+/** What to read next: the khatm to continue and the bookmarks. */
+@Composable
+private fun TodayPlans(state: TodayUiState, onNavigate: (Any) -> Unit, viewModel: TodayViewModel) {
+    KhatmSection(state, onNavigate, viewModel)
+    Spacer(Modifier.height(Spacing.betweenSections))
+    NowSection(state, onNavigate)
+}
+
+@Composable
+private fun BrowseButton(onNavigate: (Any) -> Unit, modifier: Modifier) {
+    OutlinedButton(
+        onClick = { onNavigate(ReadRoute) },
+        modifier = modifier.heightIn(min = Sizes.touchTarget),
+        border = BorderStroke(Sizes.hairline, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Icon(Icons.AutoMirrored.Outlined.MenuBook, null, modifier = Modifier.size(Sizes.iconSmall))
+        Spacer(Modifier.size(Spacing.sm))
+        Text(stringResource(R.string.today_browse_quran), style = QintarType.Label)
+    }
+}
+
+@Composable
+private fun LogButton(onLog: () -> Unit, modifier: Modifier) {
+    OutlinedButton(
+        onClick = onLog,
+        modifier = modifier.heightIn(min = Sizes.touchTarget).testTag(TODAY_LOG_TAG),
+        border = BorderStroke(Sizes.hairline, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Icon(Icons.Outlined.EditNote, null, modifier = Modifier.size(Sizes.iconSmall))
+        Spacer(Modifier.size(Spacing.sm))
+        Text(stringResource(R.string.today_log_reading), style = QintarType.Label)
+    }
+}
+
 @Composable
 private fun ColumnScope.RankSummary(state: TodayUiState) {
     val progress = state.rank
     val distance = rankCaption(progress)
     val target = progress.next
-    ProgressRing(progress = progress.ringFraction, contentDescription = "${formatNumber(progress.count)}, $distance") {
+    ProgressRing(
+        progress = progress.ringFraction,
+        size = if (LocalScreenLayout.current.short) Sizes.ringShort else Sizes.ring,
+        contentDescription = "${formatNumber(progress.count)}, $distance",
+    ) {
         RingCount(
             count = progress.count,
             caption = target?.let { stringResource(R.string.ring_of_next, formatNumber(it.threshold)) }.orEmpty(),

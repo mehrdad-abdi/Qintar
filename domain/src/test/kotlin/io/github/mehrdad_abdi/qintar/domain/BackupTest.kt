@@ -5,6 +5,7 @@ import io.github.mehrdad_abdi.qintar.domain.backup.BackupProblem
 import io.github.mehrdad_abdi.qintar.domain.backup.ImportMode
 import io.github.mehrdad_abdi.qintar.domain.model.AyahId
 import io.github.mehrdad_abdi.qintar.domain.model.AyahRange
+import io.github.mehrdad_abdi.qintar.domain.model.BookmarkSort
 import io.github.mehrdad_abdi.qintar.domain.model.DomainFailure
 import io.github.mehrdad_abdi.qintar.domain.model.LegacyMigrationState
 import io.github.mehrdad_abdi.qintar.domain.model.NewReadEvent
@@ -14,6 +15,7 @@ import io.github.mehrdad_abdi.qintar.domain.model.Rank
 import io.github.mehrdad_abdi.qintar.domain.model.ReadContext
 import io.github.mehrdad_abdi.qintar.domain.model.ReadMethod
 import io.github.mehrdad_abdi.qintar.domain.model.Schedule
+import io.github.mehrdad_abdi.qintar.domain.service.ArrangeKey
 import io.github.mehrdad_abdi.qintar.domain.service.BookmarkDrafts
 import io.github.mehrdad_abdi.qintar.domain.service.StreakCalculator
 import io.github.mehrdad_abdi.qintar.domain.testing.DomainFixture
@@ -268,6 +270,103 @@ class BackupTest {
 
         assertEquals(0, result.eventsAdded)
         assertEquals(before, source.allTotals())
+    }
+
+    // ---- arrangement ("My order", owner report 2026-12-08) ----
+
+    /** The Bookmarks list's top level as "My order" shows it: groups and bookmarks without a group, by position. */
+    private suspend fun DomainFixture.topLevel(): List<String> {
+        val groups = bookmarkStore.groups().map { it.sortIndex to "group ${it.name}" }
+        val loose = bookmarkStore.bookmarks().filter { it.groupId == null }.map { it.sortIndex to "bookmark ${it.label}" }
+        val all = (groups + loose).sortedBy { it.first }
+        assertEquals("positions are distinct: $all", all.size, all.map { it.first }.toSet().size)
+        return all.map { it.second }
+    }
+
+    /** The bookmarks of the group named [name], by position. */
+    private suspend fun DomainFixture.inGroup(name: String): List<String?> {
+        val group = bookmarkStore.groups().single { it.name == name }
+        return bookmarkStore.bookmarks().filter { it.groupId == group.id }.sortedBy { it.sortIndex }.map { it.label }
+    }
+
+    /** Groups "A" (a1, a2) and "B", bookmark "x" without a group, arranged as x, B, A with A holding a2, a1. */
+    private suspend fun arranged(app: DomainFixture) {
+        val a = app.library.createGroup("A")
+        val a1 = app.library.create(BookmarkDrafts.surah(112, app.index).copy(label = "a1", groupId = a.id))
+        val a2 = app.library.create(BookmarkDrafts.surah(113, app.index).copy(label = "a2", groupId = a.id))
+        val b = app.library.createGroup("B")
+        val x = app.library.create(BookmarkDrafts.surah(114, app.index).copy(label = "x"))
+        app.library.arrange(listOf(ArrangeKey.Bookmark(x.id), ArrangeKey.Group(b.id), ArrangeKey.Group(a.id)))
+        app.library.reorder(listOf(a2.id, a1.id))
+        app.prefs.update { it.copy(bookmarkSort = BookmarkSort.CUSTOM) }
+    }
+
+    @Test
+    fun `replace keeps the file's arrangement and its choice of order`() = runTest {
+        arranged(source)
+        val target = DomainFixture()
+
+        target.backup.import(source.backup.export(), ImportMode.REPLACE)
+
+        assertEquals(listOf("bookmark x", "group B", "group A"), target.topLevel())
+        assertEquals(listOf("a2", "a1"), target.inGroup("A"))
+        assertEquals(BookmarkSort.CUSTOM, target.prefs.current.bookmarkSort)
+    }
+
+    @Test
+    fun `merge into a device without bookmarks keeps the file's arrangement and its choice of order`() = runTest {
+        arranged(source)
+        val target = DomainFixture()
+
+        target.backup.import(source.backup.export(), ImportMode.MERGE)
+
+        assertEquals(listOf("bookmark x", "group B", "group A"), target.topLevel())
+        assertEquals(listOf("a2", "a1"), target.inGroup("A"))
+        assertEquals(BookmarkSort.CUSTOM, target.prefs.current.bookmarkSort)
+    }
+
+    @Test
+    fun `merge puts the file's arrangement after the device's own and keeps the device's choice of order`() = runTest {
+        arranged(source)
+        val target = DomainFixture()
+        val d = target.library.createGroup("D")
+        target.library.create(BookmarkDrafts.ayah(target.ayah(2, 255)).copy(label = "d1", groupId = d.id))
+        val y = target.library.create(BookmarkDrafts.ayah(target.ayah(1, 1)).copy(label = "y"))
+        target.library.arrange(listOf(ArrangeKey.Bookmark(y.id), ArrangeKey.Group(d.id)))
+
+        target.backup.import(source.backup.export(), ImportMode.MERGE)
+
+        assertEquals(listOf("bookmark y", "group D", "bookmark x", "group B", "group A"), target.topLevel())
+        assertEquals(listOf("a2", "a1"), target.inGroup("A"))
+        assertEquals(listOf("d1"), target.inGroup("D"))
+        assertEquals(BookmarkSort.MUSHAF, target.prefs.current.bookmarkSort)
+    }
+
+    @Test
+    fun `merge adds a file's bookmarks to a group the device already has, after the device's own`() = runTest {
+        arranged(source)
+        val target = DomainFixture()
+        val a = target.library.createGroup("A")
+        target.library.create(BookmarkDrafts.ayah(target.ayah(2, 255)).copy(label = "mine", groupId = a.id))
+
+        target.backup.import(source.backup.export(), ImportMode.MERGE)
+
+        assertEquals(listOf("mine", "a2", "a1"), target.inGroup("A"))
+    }
+
+    @Test
+    fun `a khatm restarted since its export, or in it, is the same khatm and keeps the device's count, and Replace restores the file's`() = runTest {
+        val p = populate(source)
+        val before = source.backup.export()
+        source.khatms.restartCount(p.khatm)
+
+        source.backup.import(before, ImportMode.MERGE)
+        assertEquals("not added twice", 1, source.khatmStore.khatms().size)
+        assertEquals(source.clock.today(), source.khatmStore.khatms().single().countFrom)
+
+        val target = DomainFixture()
+        target.backup.import(source.backup.export(), ImportMode.REPLACE)
+        assertEquals(source.clock.today(), target.khatmStore.khatms().single().countFrom)
     }
 
     @Test

@@ -67,14 +67,14 @@ import io.github.mehrdad_abdi.qintar.R
 fun ProgressRing(
     progress: Float,
     modifier: Modifier = Modifier,
-    size: Dp = 224.dp,
+    size: Dp = Sizes.ring,
     strokeWidth: Dp = 12.dp,
     contentDescription: String? = null,
+    track: Color = MaterialTheme.colorScheme.surfaceContainer,
     content: @Composable BoxScope.() -> Unit = {},
 ) {
     val target = progress.coerceIn(0f, 1f)
     val animated by animateFloatAsState(target, spring(stiffness = 200f), label = "ring")
-    val track = MaterialTheme.colorScheme.surfaceContainer
     val gold = QintarTheme.extendedColors.gold
     val semantics = if (contentDescription != null) {
         Modifier.semantics(mergeDescendants = true) {

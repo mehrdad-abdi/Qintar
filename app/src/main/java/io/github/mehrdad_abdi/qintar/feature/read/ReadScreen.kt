@@ -20,6 +20,12 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.unit.Dp
+import io.github.mehrdad_abdi.qintar.ui.designsystem.Breakpoints
+import io.github.mehrdad_abdi.qintar.ui.designsystem.LocalScreenLayout
+import io.github.mehrdad_abdi.qintar.ui.designsystem.TwoPanes
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -73,7 +79,7 @@ import io.github.mehrdad_abdi.qintar.ui.navigation.ReaderRoute
 /** Test tag of the Read tab's list. */
 const val READ_LIST_TAG = "read-list"
 
-private const val PAGES_PER_ROW = 6
+private const val MIN_PAGES_PER_ROW = 6
 
 /**
  * The Read tab (§5.3): continue browsing, go-to, random, the khatms in progress, and the surah / juz /
@@ -87,99 +93,168 @@ fun ReadScreen(onNavigate: (route: Any) -> Unit, viewModel: ReadViewModel = hilt
     val colors = MaterialTheme.colorScheme
     val open: (ReaderRoute?) -> Unit = { route -> if (route != null) onNavigate(route) }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.background)
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-            .testTag(READ_LIST_TAG),
-        contentPadding = PaddingValues(bottom = Spacing.xl),
-    ) {
-        item {
-            Text(
-                stringResource(R.string.tab_read),
-                style = QintarType.Title,
-                color = colors.onSurface,
-                modifier = Modifier.padding(start = Spacing.screen, end = Spacing.screen, top = Spacing.lg, bottom = Spacing.sm),
+    val insets = Modifier
+        .fillMaxSize()
+        .background(colors.background)
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+    if (LocalScreenLayout.current.twoPanes) {
+        // A wide window (§5.12): where to start beside the index, each scrolling on its own.
+        Column(insets) {
+            ReadTitle()
+            if (state.loading) return@Column
+            TwoPanes(
+                Modifier.fillMaxSize(),
+                gutter = Spacing.none,
+                start = { pane ->
+                    LazyColumn(pane, contentPadding = PaddingValues(bottom = Spacing.xl)) {
+                        startItems(state, viewModel, onNavigate, open)
+                    }
+                },
+                end = { pane ->
+                    BoxWithConstraints(pane) {
+                        val columns = if (maxWidth >= Breakpoints.twoIndexColumns) 2 else 1
+                        LazyColumn(Modifier.fillMaxSize().testTag(READ_LIST_TAG), contentPadding = PaddingValues(bottom = Spacing.xl)) {
+                            indexItems(state, viewModel, open, columns = columns, pagesPerRow = pagesPerRow(maxWidth))
+                        }
+                    }
+                },
             )
         }
-        if (state.loading) return@LazyColumn
+        return
+    }
+    BoxWithConstraints(insets) {
+        val pagesPerRow = pagesPerRow(maxWidth)
+        LazyColumn(Modifier.fillMaxSize().testTag(READ_LIST_TAG), contentPadding = PaddingValues(bottom = Spacing.xl)) {
+            item { ReadTitle() }
+            if (state.loading) return@LazyColumn
+            startItems(state, viewModel, onNavigate, open)
+            indexItems(state, viewModel, open, columns = 1, pagesPerRow = pagesPerRow)
+        }
+    }
+}
 
-        state.continueBrowsing?.let { last ->
-            item(key = "continue") {
-                QCard(
-                    Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.sm),
-                    onClick = { open(viewModel.continueRoute()) },
-                ) {
-                    Text(stringResource(R.string.read_continue_browsing), style = QintarType.Label, color = colors.onSurfaceVariant)
-                    Text(
-                        stringResource(
-                            R.string.read_continue_browsing_at,
-                            ayahName(last.surah, last.ayah),
-                            formatNumber(last.page),
-                        ),
-                        style = QintarType.BodyStrong,
-                        color = colors.onSurface,
-                    )
-                }
-            }
-        }
-        item(key = "goto") { GoToCard(state, viewModel, open) }
-        item(key = "khatms") { KhatmsSection(state, onNavigate) }
-        item(key = "tabs") {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.md),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+/** As many page cells as fit the width of the list, never fewer than six. */
+private fun pagesPerRow(width: Dp): Int =
+    ((width - Spacing.screen * 2) / (Sizes.pageCell + Spacing.xs)).toInt().coerceAtLeast(MIN_PAGES_PER_ROW)
+
+@Composable
+private fun ReadTitle() {
+    Text(
+        stringResource(R.string.tab_read),
+        style = QintarType.Title,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.padding(start = Spacing.screen, end = Spacing.screen, top = Spacing.lg, bottom = Spacing.sm),
+    )
+}
+
+/** Where to start reading: where browsing stopped, Go to and random, and the khatms. */
+private fun LazyListScope.startItems(
+    state: ReadUiState,
+    viewModel: ReadViewModel,
+    onNavigate: (Any) -> Unit,
+    open: (ReaderRoute?) -> Unit,
+) {
+    state.continueBrowsing?.let { last ->
+        item(key = "continue") {
+            val colors = MaterialTheme.colorScheme
+            QCard(
+                Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.sm),
+                onClick = { open(viewModel.continueRoute()) },
             ) {
-                for ((tab, label) in listOf(
-                    ReadTab.SURAH to R.string.read_tab_surah,
-                    ReadTab.JUZ to R.string.read_tab_juz,
-                    ReadTab.PAGE to R.string.read_tab_page,
-                )) {
-                    FilterChip(
-                        selected = state.tab == tab,
-                        onClick = { viewModel.onTab(tab) },
-                        label = { Text(stringResource(label), style = QintarType.Label, modifier = Modifier.fillMaxWidth()) },
-                        modifier = Modifier.weight(1f).heightIn(min = Sizes.touchTarget),
+                Text(stringResource(R.string.read_continue_browsing), style = QintarType.Label, color = colors.onSurfaceVariant)
+                Text(
+                    stringResource(
+                        R.string.read_continue_browsing_at,
+                        ayahName(last.surah, last.ayah),
+                        formatNumber(last.page),
+                    ),
+                    style = QintarType.BodyStrong,
+                    color = colors.onSurface,
+                )
+            }
+        }
+    }
+    item(key = "goto") { GoToCard(state, viewModel, open) }
+    item(key = "khatms") { KhatmsSection(state, onNavigate) }
+}
+
+/**
+ * Surah · Juz · Page and the index itself. [columns] surahs or juz stand on a row (two on a wide
+ * pane), and [pagesPerRow] page cells.
+ */
+private fun LazyListScope.indexItems(
+    state: ReadUiState,
+    viewModel: ReadViewModel,
+    open: (ReaderRoute?) -> Unit,
+    columns: Int,
+    pagesPerRow: Int,
+) {
+    item(key = "tabs") {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.md),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        ) {
+            for ((tab, label) in listOf(
+                ReadTab.SURAH to R.string.read_tab_surah,
+                ReadTab.JUZ to R.string.read_tab_juz,
+                ReadTab.PAGE to R.string.read_tab_page,
+            )) {
+                FilterChip(
+                    selected = state.tab == tab,
+                    onClick = { viewModel.onTab(tab) },
+                    label = { Text(stringResource(label), style = QintarType.Label, modifier = Modifier.fillMaxWidth()) },
+                    modifier = Modifier.weight(1f).heightIn(min = Sizes.touchTarget),
+                )
+            }
+        }
+    }
+    when (state.tab) {
+        ReadTab.SURAH -> {
+            item(key = "filter") {
+                OutlinedTextField(
+                    value = state.filter,
+                    onValueChange = viewModel::onFilter,
+                    label = { Text(stringResource(R.string.read_filter_label)) },
+                    leadingIcon = { Icon(Icons.Outlined.Search, null) },
+                    singleLine = true,
+                    shape = QintarShapes.Inner,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.screen),
+                )
+            }
+            val rows = state.visibleSurahs
+            if (rows.isEmpty()) {
+                item(key = "no-match") {
+                    Text(
+                        stringResource(R.string.read_no_match),
+                        style = QintarType.Body,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(Spacing.screen),
                     )
                 }
             }
-        }
-        when (state.tab) {
-            ReadTab.SURAH -> {
-                item(key = "filter") {
-                    OutlinedTextField(
-                        value = state.filter,
-                        onValueChange = viewModel::onFilter,
-                        label = { Text(stringResource(R.string.read_filter_label)) },
-                        leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                        singleLine = true,
-                        shape = QintarShapes.Inner,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.screen),
-                    )
-                }
-                val rows = state.visibleSurahs
-                if (rows.isEmpty()) {
-                    item(key = "no-match") {
-                        Text(
-                            stringResource(R.string.read_no_match),
-                            style = QintarType.Body,
-                            color = colors.onSurfaceVariant,
-                            modifier = Modifier.padding(Spacing.screen),
-                        )
-                    }
-                }
-                items(rows, key = { "surah-${it.surah.number}" }) { row ->
-                    SurahRow(row, onClick = { open(viewModel.surahRoute(row.surah.number)) })
-                }
-            }
-            ReadTab.JUZ -> items(state.juz, key = { "juz-${it.juz}" }) { row ->
-                JuzRow(row, onClick = { open(viewModel.juzRoute(row.juz)) })
-            }
-            ReadTab.PAGE -> items((1..Quran.PAGE_COUNT step PAGES_PER_ROW).toList(), key = { "pages-$it" }) { first ->
-                PageGridRow(first, onPage = { open(viewModel.pageRoute(it)) })
+            items(rows.chunked(columns), key = { "surah-${it.first().surah.number}" }) { line ->
+                IndexLine(columns, line) { row -> SurahRow(row, onClick = { open(viewModel.surahRoute(row.surah.number)) }) }
             }
         }
+        ReadTab.JUZ -> items(state.juz.chunked(columns), key = { "juz-${it.first().juz}" }) { line ->
+            IndexLine(columns, line) { row -> JuzRow(row, onClick = { open(viewModel.juzRoute(row.juz)) }) }
+        }
+        ReadTab.PAGE -> items((1..Quran.PAGE_COUNT step pagesPerRow).toList(), key = { "pages-$it" }) { first ->
+            PageGridRow(first, pagesPerRow, onPage = { open(viewModel.pageRoute(it)) })
+        }
+    }
+}
+
+/** One line of the index: [columns] entries side by side, the last line padded to the same widths. */
+@Composable
+private fun <T> IndexLine(columns: Int, entries: List<T>, entry: @Composable (T) -> Unit) {
+    if (columns == 1) {
+        entry(entries.first())
+        return
+    }
+    Row(Modifier.fillMaxWidth()) {
+        for (e in entries) Box(Modifier.weight(1f)) { entry(e) }
+        repeat(columns - entries.size) { Spacer(Modifier.weight(1f)) }
     }
 }
 
@@ -228,7 +303,6 @@ private fun KhatmsSection(state: ReadUiState, onNavigate: (Any) -> Unit) {
             for (khatm in state.khatms) {
                 KhatmSummaryCard(
                     item = khatm,
-                    compact = true,
                     onOpen = { onNavigate(KhatmDetailRoute(khatm.id)) },
                     onContinue = { onNavigate(ReaderRoute.khatm(khatm.id)) },
                 )
@@ -310,10 +384,10 @@ private fun JuzRow(row: JuzRowState, onClick: () -> Unit) {
 }
 
 @Composable
-private fun PageGridRow(first: Int, onPage: (Int) -> Unit) {
+private fun PageGridRow(first: Int, perRow: Int, onPage: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.xxs), horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-        for (page in first until first + PAGES_PER_ROW) {
+        for (page in first until first + perRow) {
             if (page > Quran.PAGE_COUNT) {
                 Spacer(Modifier.weight(1f))
                 continue

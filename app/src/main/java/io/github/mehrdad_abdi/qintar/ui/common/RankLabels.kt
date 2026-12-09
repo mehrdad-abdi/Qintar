@@ -82,3 +82,26 @@ class RankReachedDetector {
         const val SHOWN_FOR_MILLIS = 3_000L
     }
 }
+
+/**
+ * Says once when a daily goal (a khatm's pages for today) becomes met while it is being watched, the
+ * way [RankReachedDetector] does for ranks: the first value of a day is where it stands, not news, so
+ * opening a reader on a day whose goal is already met says nothing; and once said, it is not said
+ * again that day, even after an undo and a re-reading. Kept in memory only: nothing is stored.
+ */
+class DailyGoalDetector {
+    private var day: LocalDate? = null
+    private var met = false
+
+    /** @return true when [met] has just become true on [day]. */
+    fun onDay(day: LocalDate, met: Boolean): Boolean {
+        if (this.day != day) {
+            this.day = day
+            this.met = met
+            return false
+        }
+        if (!met || this.met) return false
+        this.met = true
+        return true
+    }
+}

@@ -20,6 +20,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import androidx.compose.ui.test.onNodeWithContentDescription
+import io.github.mehrdad_abdi.qintar.domain.model.AyahRange
+import io.github.mehrdad_abdi.qintar.domain.model.RangeMode
+import io.github.mehrdad_abdi.qintar.domain.model.ReadContext
+import io.github.mehrdad_abdi.qintar.domain.model.ReadMethod
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -135,5 +140,30 @@ class ReadScreenTest {
             listOf(ReaderRoute.browse(app.ayah(18, 10).value), KhatmListRoute, NewKhatmRoute, KhatmDetailRoute(khatm.id)),
             navigated,
         )
+    }
+
+    @Test
+    fun `a khatm card shows the bars Today shows - today's pages, surah, juz and the whole Quran`() {
+        runBlocking {
+            val khatm = app.khatms.start("Ramadan", dailyPages = 4f)
+            app.tracker.markRange(AyahRange.of(1, 7), ReadContext.Khatm(khatm.id), ReadMethod.BULK, RangeMode.FILL)
+        }
+        open()
+        scrollTo("Ramadan")
+
+        compose.onNodeWithContentDescription("Today, ", substring = true).assertExists()
+        compose.onNodeWithContentDescription(" of 4 pages", substring = true).assertExists()
+        compose.onNodeWithContentDescription("Juz 1, ", substring = true).assertExists()
+        compose.onNodeWithContentDescription("Whole Quran, ", substring = true).assertExists()
+    }
+
+    @Test
+    fun `a khatm without a daily goal has no today bar`() {
+        runBlocking { app.khatms.start("Ramadan") }
+        open()
+        scrollTo("Ramadan")
+
+        compose.onNodeWithContentDescription("Whole Quran, ", substring = true).assertExists()
+        compose.onNodeWithContentDescription("Today, ", substring = true).assertDoesNotExist()
     }
 }
