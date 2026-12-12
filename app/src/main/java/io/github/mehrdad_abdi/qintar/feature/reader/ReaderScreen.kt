@@ -60,6 +60,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -90,6 +91,7 @@ import io.github.mehrdad_abdi.qintar.ui.designsystem.AyahRow
 import io.github.mehrdad_abdi.qintar.ui.designsystem.BasmalaRow
 import io.github.mehrdad_abdi.qintar.ui.designsystem.EmptyState
 import io.github.mehrdad_abdi.qintar.ui.designsystem.Hairline
+import io.github.mehrdad_abdi.qintar.ui.designsystem.MeterBar
 import io.github.mehrdad_abdi.qintar.ui.designsystem.MiniMeter
 import io.github.mehrdad_abdi.qintar.ui.designsystem.PageDivider
 import io.github.mehrdad_abdi.qintar.ui.designsystem.PartMarker
@@ -142,6 +144,9 @@ fun ReaderScreen(
     }
     LaunchedEffect(state.khatmGoalReached) {
         if (state.khatmGoalReached) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+    }
+    LaunchedEffect(state.khatmJustCompleted) {
+        if (state.khatmJustCompleted) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
     }
 
     val snackbar = remember { SnackbarHostState() }
@@ -231,24 +236,34 @@ fun ReaderScreen(
                                     modifier = Modifier.padding(horizontal = Spacing.screen),
                                 )
                             }
+                        } else if (state.entry == ReaderEntry.KHATM) {
+                            // Only the meters (owner, 2026-12-12): the page line and the juz said
+                            // little the meters do not; a tap still opens the position sheet.
+                            state.khatmMeters?.let { meters ->
+                                MeterBar(
+                                    onClick = { viewModel.onSheet(ReaderSheet.JUMP) },
+                                    openLabel = stringResource(R.string.position_bar_open),
+                                    modifier = Modifier.padding(horizontal = Spacing.screen),
+                                    message = when {
+                                        state.khatmJustCompleted -> stringResource(R.string.khatm_complete_title)
+                                        state.khatmGoalReached -> stringResource(R.string.reader_khatm_goal_done)
+                                        else -> null
+                                    },
+                                ) {
+                                    KhatmMeterRow(meters, goalReached = state.khatmGoalReached, completed = state.khatmJustCompleted)
+                                }
+                            }
                         } else {
-                            val meters = state.khatmMeters
                             PositionBar(
-                                primary = if (state.khatmGoalReached) {
-                                    stringResource(R.string.reader_khatm_goal_done)
-                                } else {
-                                    stringResource(
-                                        R.string.reader_position,
-                                        formatNumber(at.page),
-                                        formatNumber(PAGE_COUNT),
-                                        formatNumber(at.page * 100 / PAGE_COUNT),
-                                    )
-                                },
+                                primary = stringResource(
+                                    R.string.reader_position,
+                                    formatNumber(at.page),
+                                    formatNumber(PAGE_COUNT),
+                                    formatNumber(at.page * 100 / PAGE_COUNT),
+                                ),
                                 secondary = stringResource(R.string.juz_n, formatNumber(at.juz)),
                                 onClick = { viewModel.onSheet(ReaderSheet.JUMP) },
                                 modifier = Modifier.padding(horizontal = Spacing.screen),
-                                highlight = state.khatmGoalReached,
-                                below = meters?.let { { KhatmMeterRow(it, celebrating = state.khatmGoalReached) } },
                             )
                         }
                     }
@@ -307,37 +322,65 @@ fun ReaderScreen(
 private const val PAGE_COUNT = 604
 
 /**
- * The khatm reader's meters (owner, 2026-12-08): today's pages against the daily goal (or just the
- * pages, without one), then how much of the surah and juz on screen and of the whole Quran the khatm
- * has covered. Information only; nothing here stops reading past the goal.
+ * The khatm reader's meters (owner, 2026-12-08; 2026-12-12): pages finished today against the daily goal
+ * (or just the pages, without one), then how much of the surah and the juz of the khatm's position, and
+ * of the whole Quran (finished pages, as a count), it has covered. They follow the khatm, not scrolling. Information only;
+ * nothing here stops reading past the goal. [completed]: the khatm's last ayah was just read, and
+ * every ring fills and pulses together.
  */
 @Composable
-private fun RowScope.KhatmMeterRow(meters: KhatmMeters, celebrating: Boolean) {
+private fun RowScope.KhatmMeterRow(meters: KhatmMeters, goalReached: Boolean, completed: Boolean) {
     val today = stringResource(R.string.today_label)
-    val pages = pagesText(meters.todayPages)
+    val pages = formatNumber(meters.todayPages)
     val goal = meters.dailyPages
     if (goal != null) {
+        val goalText = pagesText(goal.toDouble())
         MiniMeter(
-            value = stringResource(R.string.reader_meter_fraction, pages, pagesText(goal.toDouble())),
+            value = stringResource(R.string.reader_meter_fraction, pages, goalText),
             label = today,
-            description = "$today, ${stringResource(R.string.khatm_today_pages, pages, pagesText(goal.toDouble()))}",
-            progress = (meters.todayPages / goal).toFloat(),
-            done = meters.goalMet,
-            pulse = celebrating,
+            description = "$today, ${stringResource(R.string.khatm_today_pages, pages, goalText)}",
+            progress = meters.todayPages / goal,
+            done = meters.goalMet || completed,
+            pulse = goalReached || completed,
+            highlight = goalReached,
         )
     } else {
-        val label = stringResource(R.string.reader_meter_pages_today)
-        MiniMeter(value = pages, label = label, description = "$label, $pages", progress = null)
+        MiniMeter(
+            value = pages,
+            label = today,
+            description = "$today, ${pluralStringResource(R.plurals.pages_n, meters.todayPages, pages)}",
+            progress = null,
+            done = completed,
+            pulse = completed,
+        )
     }
-    CoverageMeter(stringResource(R.string.reader_meter_surah), meters.surah)
-    CoverageMeter(stringResource(R.string.reader_meter_juz), meters.juz)
-    CoverageMeter(stringResource(R.string.reader_meter_quran), meters.whole)
+    CoverageMeter(surahName(meters.surah), meters.surahBar, completed)
+    CoverageMeter(stringResource(R.string.juz_n, formatNumber(meters.juz)), meters.juzBar, completed)
+    // Pages, not a percentage (owner, 2026-12-12): a share of 604 stays at 0% for the first week.
+    val quran = stringResource(R.string.reader_meter_quran)
+    val finished = formatNumber(meters.pagesBar.covered)
+    MiniMeter(
+        value = finished,
+        label = quran,
+        description = "$quran, ${stringResource(R.string.khatm_today_pages, finished, formatNumber(meters.pagesBar.total))}",
+        progress = meters.pagesBar.fraction,
+        done = completed,
+        pulse = completed,
+        highlight = completed,
+    )
 }
 
 @Composable
-private fun RowScope.CoverageMeter(label: String, bar: CoverageBar) {
+private fun RowScope.CoverageMeter(label: String, bar: CoverageBar, completed: Boolean) {
     val percent = stringResource(R.string.percent, formatNumber((bar.fraction * 100).toInt()))
-    MiniMeter(value = percent, label = label, description = "$label, $percent", progress = bar.fraction)
+    MiniMeter(
+        value = percent,
+        label = label,
+        description = "$label, $percent",
+        progress = bar.fraction,
+        done = completed,
+        pulse = completed,
+    )
 }
 
 @Composable
@@ -475,19 +518,26 @@ private fun ReaderList(
                         onClick = { viewModel.onMarkSegment(row.segment) },
                     )
                 }
-                is ReaderRow.SurahEnd -> EndAction(
-                    label = stringResource(R.string.reader_mark_surah, surahName(model.surahInfo(row.surah))),
-                    done = !state.surahHasUnread(rowIndex),
-                    onClick = { viewModel.onMarkSurah(row.surah, row.segment) },
-                )
+                // A finished khatm is read-only (owner, 2026-12-12): nothing to mark.
+                is ReaderRow.SurahEnd -> if (!state.khatmComplete) {
+                    EndAction(
+                        label = stringResource(R.string.reader_mark_surah, surahName(model.surahInfo(row.surah))),
+                        done = !state.surahHasUnread(rowIndex),
+                        onClick = { viewModel.onMarkSurah(row.surah, row.segment) },
+                    )
+                }
                 is ReaderRow.Ayah -> AyahItem(
                     row = row,
                     stored = state.texts[row.id],
                     state = state,
                     surahLabel = surahName(model.surahOf(row)),
-                    onCheck = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        viewModel.onCheck(row)
+                    onCheck = if (state.khatmComplete) {
+                        null
+                    } else {
+                        {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.onCheck(row)
+                        }
                     },
                     viewModel = viewModel,
                     onBookmark = { onNavigate(viewModel.bookmarkTarget(row)) },
@@ -497,7 +547,7 @@ private fun ReaderList(
         // The last page of the scope has no divider below it: its "Mark page" stands at the end
         // (not in a bookmark, which ends with its own Mark read).
         val last = model.rows.lastOrNull { it is ReaderRow.Ayah } as? ReaderRow.Ayah
-        if (last != null && last.context !is ReadContext.Bookmark && state.pageAboveHasUnread(model.rows.size)) {
+        if (last != null && last.context !is ReadContext.Bookmark && !state.khatmComplete && state.pageAboveHasUnread(model.rows.size)) {
             item(key = "footer") {
                 PageDivider(
                     text = stringResource(R.string.page_divider, formatNumber(last.page), formatNumber(last.juz)),
@@ -536,7 +586,8 @@ private fun AyahItem(
     stored: String?,
     state: ReaderUiState,
     surahLabel: String,
-    onCheck: () -> Unit,
+    /** Null in a finished khatm: nothing is marked there. */
+    onCheck: (() -> Unit)?,
     viewModel: ReaderViewModel,
     onBookmark: () -> Unit,
 ) {
@@ -566,10 +617,12 @@ private fun AyahItem(
                     text = { Text(stringResource(if (row.id in state.bookmarkedBy) R.string.ayah_menu_edit_bookmark else R.string.ayah_menu_bookmark)) },
                     onClick = { menuOpen = false; onBookmark() },
                 )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.ayah_menu_mark_up_to_here)) },
-                    onClick = { menuOpen = false; viewModel.onMarkUpToHere(row) },
-                )
+                if (onCheck != null) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.ayah_menu_mark_up_to_here)) },
+                        onClick = { menuOpen = false; viewModel.onMarkUpToHere(row) },
+                    )
+                }
             }
         }
         Hairline(Modifier.padding(horizontal = Spacing.screen))

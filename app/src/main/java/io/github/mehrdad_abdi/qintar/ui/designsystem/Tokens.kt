@@ -52,10 +52,10 @@ object Sizes {
     /** A floating action button's height: what a list leaves free at its end so the button covers nothing. */
     val fab = 56.dp
 
-    /** The small rings of the khatm reader's meters (today, surah, juz, Quran), and their stroke and tick. */
-    val meterRing = 22.dp
+    /** The rings of the khatm reader's meters (today, surah, juz, Quran), and their stroke and tick; the value sits inside. */
+    val meterRing = 40.dp
     val meterStroke = 3.dp
-    val meterIcon = 14.dp
+    val meterIcon = 20.dp
 
     /** Smallest cell of the page grid on the Read tab; the grid fills its width with as many as fit. */
     val pageCell = 64.dp

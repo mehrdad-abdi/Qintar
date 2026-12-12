@@ -183,10 +183,9 @@ class TodayViewModelTest {
     // ---- Khatm -----------------------------------------------------------------------------------
 
     @Test
-    fun `start a khatm from the empty card and continue it`() = runTest {
+    fun `a khatm started elsewhere shows on Today at its start`() = runTest {
+        app.khatms.start("My khatm")
         val vm = today()
-
-        vm.onStartKhatm("My khatm")
 
         val card = vm.state.value.khatm!!
         assertEquals("My khatm", card.name)
@@ -206,7 +205,7 @@ class TodayViewModelTest {
         val card = vm.state.value.khatm!!
 
         assertEquals(2f, card.dailyPages)
-        assertEquals(1.0, card.todayPages, 1e-6)
+        assertEquals(1, card.todayPages)
         assertEquals("one page of two", 0.5f, card.todayGoalFraction!!, 1e-4f)
         assertEquals(firstPage.size, card.whole.covered)
         assertEquals(6236, card.whole.total)

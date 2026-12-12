@@ -139,7 +139,7 @@ class BookmarksScreensTest {
      */
     @Test
     @org.robolectric.annotation.Config(qualifiers = "fa-w384dp-h832dp")
-    fun `Read all floats at the bottom, folds while scrolling down and never covers the last card`() {
+    fun `Read selected floats at the bottom, folds while scrolling down and never covers the last card`() {
         runBlocking { repeat(107) { app.library.create(BookmarkDrafts.ayah(app.ayah(2, it + 1))) } }
         val vm = app.bookmarksViewModel(Dispatchers.Unconfined)
         compose.setContent {
@@ -148,7 +148,7 @@ class BookmarksScreensTest {
                 androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, fontScale = 1.1f),
             ) { QintarTheme { BookmarksScreen(onNavigate = { navigated += it }, viewModel = vm) } }
         }
-        val label = compose.onNodeWithText("خواندن همه", useUnmergedTree = true)
+        val label = compose.onNodeWithText("خواندن انتخاب‌شده‌ها", useUnmergedTree = true)
         val layouts = ArrayList<androidx.compose.ui.text.TextLayoutResult>()
         label.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
         assertEquals("one line", 1, layouts.single().lineCount)
@@ -162,7 +162,7 @@ class BookmarksScreensTest {
 
         list.performTouchInput { swipeUp() }
         compose.waitForIdle()
-        compose.onNodeWithText("خواندن همه", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("خواندن انتخاب‌شده‌ها", useUnmergedTree = true).assertDoesNotExist()
 
         list.performScrollToIndex(vm.state.value.rows.lastIndex)
         list.performTouchInput { swipeUp() }

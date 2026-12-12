@@ -119,6 +119,13 @@ interface ReadLogStore {
     /** The event of [context] that is last by (readAt, id); null when it has none. */
     fun observeNewestEvent(context: ReadContext): Flow<ReadEvent?>
 
+    /**
+     * Each ayah's first event in [context]: the earliest by (day, readAt, id), one per ayah with any,
+     * ordered by ayah. A khatm counts only these (owner, 2026-12-12): reading an ayah again moves
+     * neither its position nor its pages.
+     */
+    fun observeFirstEvents(context: ReadContext): Flow<List<ReadEvent>>
+
     /** Observed form of [ayahDayCounts]. */
     fun observeAyahDayCounts(
         context: ReadContext,

@@ -29,7 +29,10 @@
     <string name="khatm_section_active">در جریان</string>
     <string name="khatm_section_completed">تمام‌شده</string>
     <string name="khatm_none_message">ختمی در جریان نیست. یکی را آغاز کنید تا جایتان در قرآن بماند.</string>
-    <string name="khatm_completed_row">پایان %1$s · %2$s روز</string>
+    <plurals name="khatm_completed_row">
+        <item quantity="one">پایان %1$s · %2$s روز</item>
+        <item quantity="other">پایان %1$s · %2$s روز</item>
+    </plurals>
     <string name="khatm_default_name_n">ختم %1$s</string>
     <string name="khatm_new_title">ختم تازه</string>
     <string name="khatm_name_label">نام</string>
@@ -58,7 +61,10 @@
     <string name="khatm_goal_dialog_title">صفحه در روز</string>
     <string name="khatm_goal_dialog_message">فقط راهنماست و جلوی خواندن را نمی‌گیرد. برای نداشتن هدف خالی بگذارید.</string>
     <string name="khatm_complete_title">ختم کامل شد</string>
-    <string name="khatm_complete_days">در %1$s روز کامل شد</string>
+    <plurals name="khatm_complete_days">
+        <item quantity="one">در %1$s روز کامل شد</item>
+        <item quantity="other">در %1$s روز کامل شد</item>
+    </plurals>
     <string name="khatm_complete_dates">%1$s – %2$s</string>
     <string name="khatm_complete_average">به‌طور میانگین روزی %1$s آیه</string>
     <string name="khatm_start_new">آغاز ختم تازه</string>

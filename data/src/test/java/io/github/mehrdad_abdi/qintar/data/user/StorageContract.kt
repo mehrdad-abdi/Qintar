@@ -12,6 +12,7 @@ import io.github.mehrdad_abdi.qintar.domain.model.BookmarkKind
 import io.github.mehrdad_abdi.qintar.domain.model.ContextKind
 import io.github.mehrdad_abdi.qintar.domain.model.Khatm
 import io.github.mehrdad_abdi.qintar.domain.model.NewReadEvent
+import io.github.mehrdad_abdi.qintar.domain.model.ReadEvent
 import io.github.mehrdad_abdi.qintar.domain.model.NewTally
 import io.github.mehrdad_abdi.qintar.domain.model.ReadContext
 import io.github.mehrdad_abdi.qintar.domain.model.ReadMethod
@@ -386,6 +387,31 @@ abstract class StorageContract {
             log.observeSourceCounts(null, day2).first(),
         )
         assertEquals(listOf(SourceCount(ContextKind.LOG, ReadMethod.MANUAL, 1)), log.observeSourceCounts(day3, day3).first())
+    }
+
+    @Test
+    fun theFirstEventOfEachAyahIsTheEarliestByDayThenMomentThenId() = runTest {
+        val ctx = ReadContext.Khatm(1)
+        assertEquals(emptyList<ReadEvent>(), log.observeFirstEvents(ctx).first())
+
+        log.insertEvents(
+            listOf(
+                event(10, day = day2, context = ctx, at = t0),
+                // Logged later for an earlier day: the earlier day wins.
+                event(10, day = day1, context = ctx, at = t0.plusSeconds(500)),
+                event(20, context = ctx, at = t0.plusSeconds(100)),
+                event(20, context = ctx, at = t0.plusSeconds(100)),
+                event(20, context = ctx, at = t0.plusSeconds(50)),
+                event(10, context = ReadContext.Khatm(2), at = t0.minusSeconds(999)),
+                event(30, context = ReadContext.Browse),
+            ),
+        )
+
+        val first = log.observeFirstEvents(ctx).first()
+        assertEquals(listOf(10, 20), first.map { it.ayahId.value })
+        assertEquals(listOf(day1, day1), first.map { it.day })
+        assertEquals(listOf(t0.plusSeconds(500), t0.plusSeconds(50)), first.map { it.readAt })
+        assertEquals(listOf(10), log.observeFirstEvents(ReadContext.Khatm(2)).first().map { it.ayahId.value })
     }
 
     @Test

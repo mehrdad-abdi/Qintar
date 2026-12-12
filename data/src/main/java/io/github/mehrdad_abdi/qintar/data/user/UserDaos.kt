@@ -127,6 +127,15 @@ interface ReadLogDao {
     @Query("SELECT * FROM read_event WHERE $IN_CONTEXT ORDER BY read_at DESC, id DESC LIMIT 1")
     fun observeNewestEvent(type: String, contextId: Long?): Flow<ReadEventEntity?>
 
+    /** Each ayah's first event in a context, by (day, read_at, id); no window functions before API 30. */
+    @Query(
+        "SELECT * FROM read_event AS e WHERE $IN_CONTEXT AND NOT EXISTS (" +
+            "SELECT 1 FROM read_event AS o WHERE o.context_type = e.context_type AND o.context_id IS e.context_id " +
+            "AND o.ayah_id = e.ayah_id AND (o.day < e.day OR (o.day = e.day AND (o.read_at < e.read_at " +
+            "OR (o.read_at = e.read_at AND o.id < e.id))))) ORDER BY ayah_id",
+    )
+    fun observeFirstEvents(type: String, contextId: Long?): Flow<List<ReadEventEntity>>
+
     @Query(AYAH_DAY_COUNTS)
     fun observeAyahDayCounts(
         type: String,

@@ -36,7 +36,7 @@ data class KhatmListItem(
     /** Null when the khatm has no daily goal. */
     val dailyPages: Float?,
     /** Pages of it read today, by the clock's reading day. */
-    val todayPages: Double = 0.0,
+    val todayPages: Int = 0,
     /** [todayPages] over the daily goal; null without one. Can pass 1. */
     val todayGoalFraction: Float? = null,
     /** Only for completed khatms. */

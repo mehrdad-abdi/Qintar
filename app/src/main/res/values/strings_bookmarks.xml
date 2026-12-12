@@ -132,7 +132,7 @@
         <item quantity="one">%1$s bookmark</item>
         <item quantity="other">%1$s bookmarks</item>
     </plurals>
-    <string name="bm_read_all">Read all</string>
+    <string name="bm_read_selected">Read selected</string>
     <string name="bm_show_bookmarks">Show its bookmarks</string>
     <string name="bm_hide_bookmarks">Hide its bookmarks</string>
 </resources>

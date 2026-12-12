@@ -322,18 +322,21 @@ private fun FilterRow(state: BookmarksUiState, onFilter: (BookmarksFilter) -> Un
 }
 
 /**
- * **Read all** (owner, 2026-12-08): the list's main action as an extended floating button at the bottom
- * end, Material's place for it, in reach of the thumb and clear of the bar of Sort and Add. It opens
- * every bookmark the list shows, in its order and filter; it is not shown when the filter leaves none.
- * It shrinks to its icon while the list moves down.
+ * **Read selected** (owner, 2026-12-08; renamed from Read all 2026-12-12): the list's main action as an
+ * extended floating button at the bottom end, Material's place for it, in reach of the thumb and clear
+ * of the bar of Sort and Add. It opens every bookmark the list shows, in its order and filter; it is not
+ * shown when the filter leaves none. It shrinks to its icon while the list moves down. Solid primary
+ * (owner, 2026-12-12): in the light container colour it looked like one more card read today.
  */
 @Composable
 private fun ReadAllButton(expanded: Boolean, onReadAll: () -> Unit, modifier: Modifier = Modifier) {
     ExtendedFloatingActionButton(
-        text = { Text(stringResource(R.string.bm_read_all), style = QintarType.Label, maxLines = 1) },
+        text = { Text(stringResource(R.string.bm_read_selected), style = QintarType.Label, maxLines = 1) },
         icon = { Icon(Icons.AutoMirrored.Outlined.MenuBook, contentDescription = null) },
         onClick = onReadAll,
         expanded = expanded,
+        containerColor = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
         modifier = modifier.testTag(BOOKMARKS_READ_ALL_TAG),
     )
 }

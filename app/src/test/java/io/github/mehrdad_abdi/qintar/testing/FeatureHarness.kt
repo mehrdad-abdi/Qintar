@@ -205,7 +205,6 @@ fun DomainFixture.todayViewModel(
     clock = clock,
     totals = totals,
     khatmProgress = { khatmProgress },
-    khatms = khatms,
     availability = availability,
     io = io,
     systemFirstDay = { systemFirstDay },

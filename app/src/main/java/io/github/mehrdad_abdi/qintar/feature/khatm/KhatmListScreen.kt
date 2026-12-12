@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -101,7 +102,7 @@ fun KhatmListScreen(onBack: () -> Unit, onNavigate: (route: Any) -> Unit, viewMo
                         Text(item.name, style = QintarType.BodyStrong, color = MaterialTheme.colorScheme.onSurface)
                         item.completedDay?.let { day ->
                             Text(
-                                stringResource(R.string.khatm_completed_row, dateText(day), formatNumber(item.daysTaken)),
+                                pluralStringResource(R.plurals.khatm_completed_row, item.daysTaken, dateText(day), formatNumber(item.daysTaken)),
                                 style = QintarType.Label,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -135,7 +136,7 @@ fun KhatmSummaryCard(
         item.dailyPages?.let { goal ->
             StackedProgressRow(
                 label = stringResource(R.string.today_label),
-                valueText = stringResource(R.string.khatm_today_pages, pagesText(item.todayPages), pagesText(goal.toDouble())),
+                valueText = stringResource(R.string.khatm_today_pages, formatNumber(item.todayPages), pagesText(goal.toDouble())),
                 progress = (item.todayGoalFraction ?: 0f).coerceIn(0f, 1f),
             )
             Spacer(Modifier.height(Spacing.sm))

@@ -83,7 +83,6 @@
     <string name="player_speed">Playback speed %1$s</string>
 
     <!-- Today and Reader features -->
-    <string name="khatm_default_name">My khatm</string>
     <string name="khatm_migrated_name">Khatm from the previous version</string>
     <string name="action_undo">Undo</string>
     <string name="action_continue">Continue</string>
@@ -106,9 +105,6 @@
     <string name="reader_position">Page %1$s of %2$s · %3$s%%</string>
     <!-- Khatm reader: the meters under the position line (owner, 2026-12-08). 1: pages read today, 2: the daily goal -->
     <string name="reader_meter_fraction">%1$s/%2$s</string>
-    <string name="reader_meter_pages_today">Pages today</string>
-    <string name="reader_meter_surah">Surah</string>
-    <string name="reader_meter_juz">Juz</string>
     <string name="reader_meter_quran">Quran</string>
     <string name="reader_khatm_goal_done">Today\'s pages done</string>
     <string name="sajda_label">Sajdah</string>
@@ -164,4 +160,8 @@
     <string name="todays_readings">Today\'s readings</string>
     <string name="today_refresh">Refresh</string>
     <string name="day_show_ayahs">Show the ayahs</string>
+    <plurals name="pages_n">
+        <item quantity="one">%1$s page</item>
+        <item quantity="other">%1$s pages</item>
+    </plurals>
 </resources>

@@ -99,6 +99,7 @@ import io.github.mehrdad_abdi.qintar.ui.designsystem.localizeDigits
 import io.github.mehrdad_abdi.qintar.ui.navigation.BookmarksRoute
 import io.github.mehrdad_abdi.qintar.ui.navigation.InsightsRoute
 import io.github.mehrdad_abdi.qintar.ui.navigation.KhatmListRoute
+import io.github.mehrdad_abdi.qintar.ui.navigation.NewKhatmRoute
 import io.github.mehrdad_abdi.qintar.ui.navigation.ReadRoute
 import io.github.mehrdad_abdi.qintar.ui.navigation.ReaderRoute
 import io.github.mehrdad_abdi.qintar.feature.settings.MigrationNoticeCard
@@ -371,14 +372,14 @@ private fun KhatmSection(state: TodayUiState, onNavigate: (Any) -> Unit, viewMod
     val colors = MaterialTheme.colorScheme
     val khatm = state.khatm
     if (khatm == null) {
-        val defaultName = stringResource(R.string.khatm_default_name)
         QCard(Modifier.fillMaxWidth()) {
+            // The New khatm screen, as everywhere else (owner, 2026-12-12): name, start and goal are asked.
             EmptyState(
                 title = stringResource(R.string.today_no_khatm_title),
                 message = stringResource(R.string.today_no_khatm_message),
                 icon = Icons.Outlined.AutoStories,
                 actionLabel = stringResource(R.string.today_start_khatm),
-                onAction = { viewModel.onStartKhatm(defaultName) },
+                onAction = { onNavigate(NewKhatmRoute) },
             )
         }
         return
@@ -398,7 +399,7 @@ private fun KhatmSection(state: TodayUiState, onNavigate: (Any) -> Unit, viewMod
         if (khatm.dailyPages != null) {
             StackedProgressRow(
                 progress = (khatm.todayGoalFraction ?: 0f).coerceIn(0f, 1f),
-                valueText = stringResource(R.string.khatm_today_pages, pagesText(khatm.todayPages), pagesText(khatm.dailyPages.toDouble())),
+                valueText = stringResource(R.string.khatm_today_pages, formatNumber(khatm.todayPages), pagesText(khatm.dailyPages.toDouble())),
                 label = stringResource(R.string.today_label),
             )
             Spacer(Modifier.height(Spacing.sm))

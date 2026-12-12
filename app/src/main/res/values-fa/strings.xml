@@ -67,7 +67,6 @@
     <string name="player_speed">سرعت پخش %1$s</string>
 
     <!-- Today and Reader features -->
-    <string name="khatm_default_name">ختم من</string>
     <string name="khatm_migrated_name">ختم نسخهٔ پیشین</string>
     <string name="action_undo">واگرد</string>
     <string name="action_continue">ادامه</string>
@@ -89,9 +88,6 @@
     <string name="part_three_quarters">سه‌ربع حزب %1$s</string>
     <string name="reader_position">صفحهٔ %1$s از %2$s · %3$s٪</string>
     <string name="reader_meter_fraction">%1$s/%2$s</string>
-    <string name="reader_meter_pages_today">صفحه‌های امروز</string>
-    <string name="reader_meter_surah">سوره</string>
-    <string name="reader_meter_juz">جزء</string>
     <string name="reader_meter_quran">قرآن</string>
     <string name="reader_khatm_goal_done">صفحه‌های امروز تمام شد</string>
     <string name="sajda_label">سجده</string>
@@ -146,4 +142,8 @@
     <string name="todays_readings">خوانده‌های امروز</string>
     <string name="today_refresh">به‌روزرسانی</string>
     <string name="day_show_ayahs">نمایش آیه‌ها</string>
+    <plurals name="pages_n">
+        <item quantity="one">%1$s صفحه</item>
+        <item quantity="other">%1$s صفحه</item>
+    </plurals>
 </resources>

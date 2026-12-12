@@ -18,6 +18,7 @@ import io.github.mehrdad_abdi.qintar.testing.todayViewModel
 import io.github.mehrdad_abdi.qintar.ui.designsystem.QintarTheme
 import io.github.mehrdad_abdi.qintar.ui.navigation.BookmarksRoute
 import io.github.mehrdad_abdi.qintar.ui.navigation.InsightsRoute
+import io.github.mehrdad_abdi.qintar.ui.navigation.NewKhatmRoute
 import io.github.mehrdad_abdi.qintar.ui.navigation.ReadRoute
 import io.github.mehrdad_abdi.qintar.ui.navigation.ReaderRoute
 import io.github.mehrdad_abdi.qintar.ui.navigation.SettingsRoute
@@ -44,7 +45,7 @@ class TodayScreenTest {
     }
 
     @Test
-    fun `a new user is invited to start a khatm, and can continue it at once`() {
+    fun `a new user is invited to start a khatm on the New khatm screen (owner, 2026-12-12)`() {
         open()
         compose.onNodeWithText("Sunday 15 November").assertIsDisplayed()
         compose.onNodeWithText("10 ayahs to the first rank").assertIsDisplayed()
@@ -52,9 +53,17 @@ class TodayScreenTest {
 
         compose.onNodeWithText("Start a khatm").performScrollTo().performClick()
 
+        assertEquals(listOf<Any>(NewKhatmRoute), navigated)
+        assertEquals("nothing is started until the New khatm screen says so", emptyList<Any>(), runBlocking { app.khatmStore.khatms() })
+    }
+
+    @Test
+    fun `a khatm in progress is continued from Today`() {
+        val khatm = runBlocking { app.khatms.start("My khatm") }
+        open()
+
         compose.onNodeWithText("My khatm").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Continue").performScrollTo().performClick()
-        val khatm = runBlocking { app.khatmStore.khatms() }.single()
         assertEquals(listOf<Any>(ReaderRoute.khatm(khatm.id)), navigated)
     }
 
