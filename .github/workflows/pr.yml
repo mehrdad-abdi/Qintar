@@ -35,6 +35,13 @@ jobs:
           fetch-depth: 0
       - name: Compare versionCode with the base branch
         run: |
+          # A PR that changes nothing in the app needs no new version: the same paths that
+          # release.yml ignores.
+          changed=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
+          if [ -n "$changed" ] && ! echo "$changed" | grep -qvE '^(docs/|tools/play/|\.github/)'; then
+            echo "Only docs, store-listing tools or workflows changed; no version needed."
+            exit 0
+          fi
           code() { grep -oE 'versionCode *= *[0-9]+' | grep -oE '[0-9]+' | head -1; }
           head_code=$(code < app/build.gradle.kts)
           base_code=$(git show "origin/${{ github.base_ref }}:app/build.gradle.kts" | code || true)
