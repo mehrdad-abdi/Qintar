@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.mehrdad_abdi.qintar.di.IoDispatcher
 import io.github.mehrdad_abdi.qintar.domain.model.AyahId
-import io.github.mehrdad_abdi.qintar.domain.model.DomainFailure
 import io.github.mehrdad_abdi.qintar.domain.model.Rank
 import io.github.mehrdad_abdi.qintar.domain.model.SurahInfo
 import io.github.mehrdad_abdi.qintar.domain.model.UserPrefs
@@ -20,7 +19,6 @@ import io.github.mehrdad_abdi.qintar.domain.service.CalendarWeeks
 import io.github.mehrdad_abdi.qintar.domain.service.CoverageBar
 import io.github.mehrdad_abdi.qintar.domain.service.DayTotals
 import io.github.mehrdad_abdi.qintar.domain.service.GroupState
-import io.github.mehrdad_abdi.qintar.domain.service.KhatmManager
 import io.github.mehrdad_abdi.qintar.domain.service.KhatmProgress
 import io.github.mehrdad_abdi.qintar.domain.service.KhatmSnapshot
 import io.github.mehrdad_abdi.qintar.domain.service.RankCalculator
@@ -71,7 +69,7 @@ data class KhatmCardState(
     val juzBar: CoverageBar,
     /** Null when the khatm has no daily goal. */
     val dailyPages: Float?,
-    val todayPages: Double,
+    val todayPages: Int,
     val todayGoalFraction: Float?,
 )
 
@@ -116,7 +114,6 @@ class TodayViewModel(
     private val clock: DayClock,
     private val totals: DayTotals,
     private val khatmProgress: Provider<KhatmProgress>,
-    private val khatms: KhatmManager,
     private val availability: Availability,
     private val io: CoroutineDispatcher,
     /** The device's first weekday, for the "System" week-start setting. */
@@ -132,11 +129,10 @@ class TodayViewModel(
         clock: DayClock,
         totals: DayTotals,
         khatmProgress: Provider<KhatmProgress>,
-        khatms: KhatmManager,
         availability: Availability,
         @IoDispatcher io: CoroutineDispatcher,
     ) : this(
-        index, prefs, clock, totals, khatmProgress, khatms, availability, io,
+        index, prefs, clock, totals, khatmProgress, availability, io,
         systemFirstDay = { WeekFields.of(Locale.getDefault()).firstDayOfWeek },
         ticks = minuteTicker(),
     )
@@ -224,16 +220,6 @@ class TodayViewModel(
 
     /** A tap on the date or the count: the day may have changed while the phone slept (notes item 41). */
     fun onRefreshDay() = clock.refresh()
-
-    /** "Start a khatm" on the empty card. [name] is the localized default name. */
-    fun onStartKhatm(name: String) {
-        viewModelScope.launch {
-            try {
-                khatms.start(name)
-            } catch (_: DomainFailure) {
-            }
-        }
-    }
 
     private fun showReached(rank: Rank) {
         reachedJob?.cancel()

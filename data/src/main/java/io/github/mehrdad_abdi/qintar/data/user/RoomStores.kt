@@ -140,6 +140,9 @@ class RoomReadLogStore @Inject constructor(private val dao: ReadLogDao) : ReadLo
     override fun observeNewestEvent(context: ReadContext): Flow<ReadEvent?> =
         dao.observeNewestEvent(context.kind.name, context.id).map { it?.toModel() }.distinctUntilChanged()
 
+    override fun observeFirstEvents(context: ReadContext): Flow<List<ReadEvent>> =
+        dao.observeFirstEvents(context.kind.name, context.id).map { rows -> rows.map { it.toModel() } }.distinctUntilChanged()
+
     override fun observeAyahDayCounts(
         context: ReadContext,
         range: AyahRange,

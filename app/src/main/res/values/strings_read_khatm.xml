@@ -34,7 +34,10 @@
     <string name="khatm_none_message">No khatm in progress. Start one to keep your place in the Quran.</string>
     <!-- 1: pages per day -->
     <!-- 1: completion date, 2: number of days -->
-    <string name="khatm_completed_row">Completed %1$s · %2$s days</string>
+    <plurals name="khatm_completed_row">
+        <item quantity="one">Completed %1$s · %2$s day</item>
+        <item quantity="other">Completed %1$s · %2$s days</item>
+    </plurals>
     <string name="khatm_default_name_n">Khatm %1$s</string>
     <string name="khatm_new_title">New khatm</string>
     <string name="khatm_name_label">Name</string>
@@ -68,7 +71,10 @@
     <string name="khatm_goal_dialog_message">A guide only: it never blocks reading. Leave it empty for no goal.</string>
     <string name="khatm_complete_title">Khatm complete</string>
     <!-- 1: number of days -->
-    <string name="khatm_complete_days">Completed in %1$s days</string>
+    <plurals name="khatm_complete_days">
+        <item quantity="one">Completed in %1$s day</item>
+        <item quantity="other">Completed in %1$s days</item>
+    </plurals>
     <!-- 1: start date, 2: end date -->
     <string name="khatm_complete_dates">%1$s – %2$s</string>
     <!-- 1: average ayahs a day -->

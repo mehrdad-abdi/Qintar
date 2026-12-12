@@ -27,6 +27,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import io.github.mehrdad_abdi.qintar.domain.model.AyahRange
 import io.github.mehrdad_abdi.qintar.domain.model.AyahId
+import io.github.mehrdad_abdi.qintar.domain.model.Quran
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -212,17 +213,22 @@ class ReaderScreenTest {
     }
 
     @Test
-    fun `a khatm reader shows today's pages against the goal, and the surah, juz and Quran it has covered`() {
+    fun `a khatm reader shows today's pages against the goal, and the surah, juz and Quran of the khatm`() {
         val khatm = runBlocking { app.khatms.start("Ramadan khatm", dailyPages = 2f) }
         val page1 = app.index.pageRange(1)
         runBlocking { app.tracker.markRange(page1, ReadContext.Khatm(khatm.id), ReadMethod.BULK, RangeMode.FILL) }
-        open(ReaderRoute.khatm(khatm.id, startAyahId = 1))
+        // Opened far from where the khatm is: the meters follow the khatm, not the screen (owner, 2026-12-12).
+        open(ReaderRoute.khatm(khatm.id, startAyahId = app.ayah(18, 1).value))
 
         compose.onNodeWithContentDescription("Today, 1 of 2 pages", substring = true).assertExists()
-        compose.onNodeWithContentDescription("Surah, 100%", substring = true).assertExists()
-        compose.onNodeWithContentDescription("Juz, ", substring = true).assertExists()
+        // The fixture names surahs "Surah n"; the khatm resumes in surah 2, juz 1.
+        compose.onNodeWithContentDescription("Surah 2, ", substring = true).assertExists()
+        compose.onNodeWithContentDescription("Juz 1, ", substring = true).assertExists()
+        compose.onNodeWithContentDescription("Surah 18, 0%", substring = true).assertDoesNotExist()
         compose.onNodeWithContentDescription("Quran, 0%", substring = true).assertExists()
         compose.onNodeWithText("Today's pages done").assertDoesNotExist()
+        // No page line any more (owner, 2026-12-12).
+        compose.onNodeWithText("of 604", substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -256,8 +262,42 @@ class ReaderScreenTest {
     fun `a khatm without a daily goal shows the pages read today and no goal`() {
         val free = runBlocking { app.khatms.start("Free") }
         open(ReaderRoute.khatm(free.id))
-        compose.onNodeWithContentDescription("Pages today, 0", substring = true).assertExists()
-        compose.onNodeWithContentDescription("Today, ", substring = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Today, 0 pages").assertExists()
+        compose.onNodeWithContentDescription(" of ", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `reading a khatm's last ayah says Khatm complete, and then nothing can be marked (owner, 2026-12-12)`() {
+        val khatm = runBlocking { app.khatms.start("Whole") }
+        val last = AyahId(Quran.AYAH_COUNT)
+        runBlocking { app.tracker.markRange(AyahRange.of(1, last.value - 1), ReadContext.Khatm(khatm.id), ReadMethod.BULK, RangeMode.FILL) }
+        open(ReaderRoute.khatm(khatm.id))
+        compose.onNodeWithText("Khatm complete").assertDoesNotExist()
+        check(0).assertExists()
+
+        runBlocking { app.tracker.mark(last, ReadContext.Khatm(khatm.id), ReadMethod.TAP) }
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Khatm complete").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Quran, 100%", substring = true).assertExists()
+        compose.onAllNodesWithContentDescription("I read this ayah").assertCountEquals(0)
+        compose.onNodeWithText("I finished", substring = true).assertDoesNotExist()
+        menu(0).performClick()
+        compose.onNodeWithText("I read up to here").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a finished khatm opens read-only and without a celebration`() {
+        val khatm = runBlocking {
+            app.khatms.start("Whole").also {
+                app.tracker.markRange(AyahRange.ALL, ReadContext.Khatm(it.id), ReadMethod.BULK, RangeMode.FILL)
+            }
+        }
+        open(ReaderRoute.khatm(khatm.id, startAyahId = 1))
+
+        compose.onNodeWithText("Khatm complete").assertDoesNotExist()
+        compose.onAllNodesWithContentDescription("I read this ayah").assertCountEquals(0)
+        compose.onNodeWithText("I finished", substring = true).assertDoesNotExist()
     }
 
     @Test

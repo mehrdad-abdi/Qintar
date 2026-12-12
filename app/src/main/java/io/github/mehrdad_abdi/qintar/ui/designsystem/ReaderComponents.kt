@@ -1,5 +1,6 @@
 package io.github.mehrdad_abdi.qintar.ui.designsystem
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -45,6 +46,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,7 +62,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
@@ -99,7 +105,8 @@ enum class AyahCheckState {
 fun AyahRow(
     text: String,
     checkState: AyahCheckState,
-    onCheck: () -> Unit,
+    /** Null hides the check: nothing can be marked here, as in a finished khatm. */
+    onCheck: (() -> Unit)?,
     modifier: Modifier = Modifier,
     readCount: Int = if (checkState == AyahCheckState.ReadToday) 1 else 0,
     playing: Boolean = false,
@@ -140,7 +147,7 @@ fun AyahRow(
                 .clearAndSetSemantics {
                     contentDescription = "$accessibilityLabel, $stateText"
                     customActions = listOfNotNull(
-                        CustomAccessibilityAction(markReadLabel) { onCheck(); true },
+                        onCheck?.let { check -> CustomAccessibilityAction(markReadLabel) { check(); true } },
                         onPlay?.let { play -> CustomAccessibilityAction(playLabel) { play(); true } },
                     )
                 },
@@ -178,7 +185,7 @@ fun AyahRow(
                     )
                 }
             }
-            AyahCheck(checkState, readCount, stateText, onCheck)
+            if (onCheck != null) AyahCheck(checkState, readCount, stateText, onCheck)
         }
     }
 }
@@ -397,10 +404,6 @@ fun PositionBar(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     secondary: String? = null,
-    /** [primary] stands out in gold: a goal just met. */
-    highlight: Boolean = false,
-    /** A second row under the position, such as the khatm reader's [MiniMeter]s. */
-    below: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
@@ -418,7 +421,7 @@ fun PositionBar(
                 Text(
                     primary,
                     style = QintarType.Label.copy(fontFeatureSettings = "tnum"),
-                    color = if (highlight) QintarTheme.extendedColors.goldInk else colors.onSurface,
+                    color = colors.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -433,23 +436,61 @@ fun PositionBar(
                     modifier = Modifier.padding(start = Spacing.xs).size(Sizes.iconSmall),
                 )
             }
-            if (below != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.sm),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-                    content = below,
-                )
-            }
         }
     }
 }
 
 /**
- * One of the khatm reader's meters: a small gold ring, a value over a label ("2/4" over "Today").
- * [progress] null shows the value and label alone. [done] fills the ring and puts a tick in it;
- * [pulse] going true scales the ring up once and back, as the pill's mark does for a new rank.
- * TalkBack reads [description].
+ * The khatm reader's bar (owner, 2026-12-12): its meters alone, with no position line. Tap opens the
+ * position sheet, as the [PositionBar] does.
+ */
+@Composable
+fun MeterBar(
+    onClick: () -> Unit,
+    openLabel: String,
+    modifier: Modifier = Modifier,
+    /** A moment's news in gold above the meters ("Today's pages done", "Khatm complete"); TalkBack says it. */
+    message: String? = null,
+    content: @Composable RowScope.() -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth().semantics { onClick(label = openLabel) { onClick(); true } },
+        shape = QintarShapes.Inner,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        Column(Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.sm)) {
+            AnimatedVisibility(visible = message != null) {
+                Text(
+                    message.orEmpty(),
+                    style = QintarType.Label,
+                    color = QintarTheme.extendedColors.goldInk,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = Spacing.sm)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                content = content,
+            )
+        }
+    }
+}
+
+/**
+ * One of the khatm reader's meters (owner, 2026-12-12): a gold ring with [value] inside and [label]
+ * under it ("2/4" in the ring, "Today" below). A value too wide for the ring is left out and the ring
+ * shown alone. [progress] null shows an empty ring. [done] fills the ring and puts a tick in it, in
+ * place of the value; [pulse] going true scales the ring up once and back, as the pill's mark does for
+ * a new rank; [highlight] shows the label in gold. TalkBack reads [description].
  */
 @Composable
 fun RowScope.MiniMeter(
@@ -460,6 +501,7 @@ fun RowScope.MiniMeter(
     modifier: Modifier = Modifier,
     done: Boolean = false,
     pulse: Boolean = false,
+    highlight: Boolean = false,
 ) {
     val scale = remember { Animatable(1f) }
     LaunchedEffect(pulse) {
@@ -468,29 +510,46 @@ fun RowScope.MiniMeter(
             scale.animateTo(1f, tween(durationMillis = 600))
         }
     }
-    Row(
+    val colors = MaterialTheme.colorScheme
+    Column(
         modifier = modifier.weight(1f).clearAndSetSemantics { contentDescription = description },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
     ) {
-        if (progress != null) {
-            ProgressRing(
-                progress = if (done) 1f else progress,
-                size = Sizes.meterRing,
-                strokeWidth = Sizes.meterStroke,
-                // The bar is surfaceContainer, the ring's usual track: one step up keeps it visible.
-                track = MaterialTheme.colorScheme.surfaceContainerHighest,
-                modifier = Modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value },
-            ) {
-                if (done) {
-                    Icon(Icons.Rounded.Check, null, tint = QintarTheme.extendedColors.goldInk, modifier = Modifier.size(Sizes.meterIcon))
-                }
+        ProgressRing(
+            progress = if (done) 1f else progress ?: 0f,
+            size = Sizes.meterRing,
+            strokeWidth = Sizes.meterStroke,
+            // The bar is surfaceContainer, the ring's usual track: the outline colour keeps an empty ring visible.
+            track = colors.outlineVariant,
+            modifier = Modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value },
+        ) {
+            if (done) {
+                Icon(Icons.Rounded.Check, null, tint = QintarTheme.extendedColors.goldInk, modifier = Modifier.size(Sizes.meterIcon))
+            } else {
+                // Shown only when it fits inside the ring; otherwise the ring says it alone.
+                var fits by remember(value) { mutableStateOf(true) }
+                Text(
+                    value,
+                    style = QintarType.Caption.copy(fontFeatureSettings = "tnum"),
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip,
+                    onTextLayout = { if (it.hasVisualOverflow) fits = false },
+                    modifier = Modifier
+                        .padding(horizontal = Sizes.meterStroke)
+                        .graphicsLayer { alpha = if (fits) 1f else 0f },
+                )
             }
         }
-        Column(Modifier.weight(1f)) {
-            Text(value, style = QintarType.Numeric, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(label, style = QintarType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+        Text(
+            label,
+            style = QintarType.Caption,
+            color = if (highlight) QintarTheme.extendedColors.goldInk else colors.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

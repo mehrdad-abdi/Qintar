@@ -117,7 +117,7 @@
         <item quantity="one">%1$s نشانه</item>
         <item quantity="other">%1$s نشانه</item>
     </plurals>
-    <string name="bm_read_all">خواندن همه</string>
+    <string name="bm_read_selected">خواندن انتخاب‌شده‌ها</string>
     <string name="bm_show_bookmarks">نمایش نشان‌هایش</string>
     <string name="bm_hide_bookmarks">پنهان کردن نشان‌هایش</string>
 </resources>

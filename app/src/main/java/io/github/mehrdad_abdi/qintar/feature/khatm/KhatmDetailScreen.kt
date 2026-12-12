@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -203,7 +204,7 @@ private fun DetailContent(
                     color = colors.onSurfaceVariant,
                 )
                 Text(
-                    stringResource(R.string.khatm_complete_days, formatNumber(completion.daysTaken)),
+                    pluralStringResource(R.plurals.khatm_complete_days, completion.daysTaken, formatNumber(completion.daysTaken)),
                     style = QintarType.BodyStrong,
                     color = colors.onSurface,
                 )
@@ -243,7 +244,7 @@ private fun DetailContent(
                 val goal = checkNotNull(state.dailyPages)
                 StackedProgressRow(
                     label = stringResource(R.string.today_label),
-                    valueText = stringResource(R.string.khatm_today_pages, pagesText(snapshot.todayPages), pagesText(goal.toDouble())),
+                    valueText = stringResource(R.string.khatm_today_pages, formatNumber(snapshot.todayPages), pagesText(goal.toDouble())),
                     progress = (snapshot.todayGoalFraction ?: 0f).coerceIn(0f, 1f),
                 )
                 Spacer(Modifier.height(Spacing.md))
@@ -277,7 +278,7 @@ private fun DetailContent(
 
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.betweenCards)) {
             StatTile(
-                value = if (state.isComplete) formatNumber(0) else pagesText(snapshot.remainingPages),
+                value = if (state.isComplete) formatNumber(0) else formatNumber(snapshot.remainingPages),
                 label = stringResource(R.string.khatm_pages_left),
                 modifier = Modifier.weight(1f),
             )
@@ -400,13 +401,13 @@ private const val BALANCE_EPSILON = 0.05
 @Composable
 private fun khatmDayUi(day: KhatmPlanDay, today: LocalDate, countStart: Boolean): KhatmDayUi {
     val future = day.day > today
-    val read = pagesText(day.pages)
+    val read = formatNumber(day.pages)
     val name = calendarDate(day.day, year = false)
     val expected = day.expected
     val balance = day.balance
     if (future) return KhatmDayUi(dayLabel = dayOfMonthText(day.day), pages = null, contentDescription = name)
     if (expected == null) {
-        val any = day.pages > 0.0
+        val any = day.pages > 0
         return KhatmDayUi(
             dayLabel = dayOfMonthText(day.day),
             pages = if (any) read else null,
@@ -420,7 +421,7 @@ private fun khatmDayUi(day: KhatmPlanDay, today: LocalDate, countStart: Boolean)
         return KhatmDayUi(
             dayLabel = dayOfMonthText(day.day),
             pages = stringResource(R.string.reader_meter_fraction, read, goal),
-            nothingRead = day.pages <= 0.0,
+            nothingRead = day.pages <= 0,
             isToday = day.day == today,
             contentDescription = "$name, ${stringResource(R.string.khatm_today_pages, read, goal)}",
         )
@@ -436,7 +437,7 @@ private fun khatmDayUi(day: KhatmPlanDay, today: LocalDate, countStart: Boolean)
     return KhatmDayUi(
         dayLabel = dayOfMonthText(day.day),
         pages = stringResource(R.string.reader_meter_fraction, read, goal),
-        nothingRead = day.pages <= 0.0,
+        nothingRead = day.pages <= 0,
         balance = balanceText,
         ahead = balance > BALANCE_EPSILON,
         isToday = day.day == today,

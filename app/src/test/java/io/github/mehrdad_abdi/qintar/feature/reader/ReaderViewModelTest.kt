@@ -118,6 +118,23 @@ class ReaderViewModelTest {
     }
 
     @Test
+    fun `a finished khatm is read-only, no tick, page or surah mark writes anything (owner, 2026-12-12)`() = runTest {
+        val khatm = app.khatms.start("Whole")
+        app.tracker.markRange(AyahRange.ALL, ReadContext.Khatm(khatm.id), ReadMethod.BULK, io.github.mehrdad_abdi.qintar.domain.model.RangeMode.FILL)
+        val reader = reader(ReaderRoute.khatm(khatm.id, startAyahId = 1))
+        assertTrue(reader.state.value.khatmComplete)
+        val before = app.log.events.size
+
+        reader.onCheck(reader.row(app.ayah(1, 1)))
+        reader.onMarkUpToHere(reader.row(app.ayah(1, 3)))
+        reader.onMarkPage(1, 0)
+        reader.onMarkSurah(1, 0)
+
+        assertEquals(before, app.log.events.size)
+        assertFalse(reader.state.value.khatmJustCompleted)
+    }
+
+    @Test
     fun `in a khatm, ticking in sequence writes at once`() = runTest {
         val (reader, _) = khatmReader()
 

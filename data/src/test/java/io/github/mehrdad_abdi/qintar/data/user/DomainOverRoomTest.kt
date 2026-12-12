@@ -246,9 +246,9 @@ class DomainOverRoomTest {
         assertEquals(index.pageRange(3).start, snapshot.firstUnread)
         assertFalse(snapshot.isComplete)
         assertEquals(firstTwoPages.size, snapshot.todayAyahs)
-        assertEquals(2.0, snapshot.todayPages, 1e-9)
+        assertEquals(2, snapshot.todayPages)
         assertEquals(1.0f, snapshot.todayGoalFraction!!, 1e-6f)
-        assertEquals((Quran.PAGE_COUNT - 2).toDouble(), snapshot.remainingPages, 1e-6)
+        assertEquals(Quran.PAGE_COUNT - 2, snapshot.remainingPages)
         assertEquals(2, snapshot.currentSurah)
         assertEquals(1, snapshot.currentJuz)
         assertEquals(clock.now(), snapshot.lastActivity)
@@ -268,7 +268,8 @@ class DomainOverRoomTest {
 
         val snapshot = khatmProgress.snapshot(khatm.id)!!
         assertEquals(7, snapshot.coveredAyahs)
-        assertEquals(listOf(7, 7), snapshot.days.map { it.ayahs })
+        assertEquals("the khatm's days count first readings only (owner, 2026-12-12)", listOf(7), snapshot.days.map { it.ayahs })
+        assertEquals(AyahId(8), snapshot.resume)
         assertEquals(7, totals.today())
         assertEquals(14, totals.totals(null, null).values.sum())
     }

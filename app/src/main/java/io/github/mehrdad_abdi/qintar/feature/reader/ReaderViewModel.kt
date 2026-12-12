@@ -17,6 +17,7 @@ import io.github.mehrdad_abdi.qintar.domain.model.Rank
 import io.github.mehrdad_abdi.qintar.domain.model.ReadContext
 import io.github.mehrdad_abdi.qintar.domain.model.ReadMethod
 import io.github.mehrdad_abdi.qintar.domain.model.Segment
+import io.github.mehrdad_abdi.qintar.domain.model.Quran
 import io.github.mehrdad_abdi.qintar.domain.model.SurahInfo
 import io.github.mehrdad_abdi.qintar.domain.model.UserPrefs
 import io.github.mehrdad_abdi.qintar.domain.port.PrefsStore
@@ -123,18 +124,22 @@ data class AudioPosition(val segment: Int, val ayah: AyahId, val basmala: Boolea
 data class ScrollRequest(val row: Int, val token: Int)
 
 /**
- * What the khatm reader shows under its position line: today's pages against the daily goal, and how
- * much of the surah and the juz on screen, and of the whole Quran, the khatm has covered. Information
- * only: reading on after the goal is met is never held back.
+ * The khatm reader's meters: pages finished today against the daily goal, and how much of the surah
+ * and the juz of the khatm's position, and of the whole Quran in pages, it has covered. They follow
+ * the khatm's latest reading, not scrolling (owner, 2026-12-12). Information only: reading on after
+ * the goal is met is never held back.
  */
 data class KhatmMeters(
-    val todayPages: Double,
+    val todayPages: Int,
     /** Null without a daily goal. */
     val dailyPages: Float?,
     val goalMet: Boolean,
-    val surah: CoverageBar,
-    val juz: CoverageBar,
-    val whole: CoverageBar,
+    val surah: SurahInfo,
+    val surahBar: CoverageBar,
+    val juz: Int,
+    val juzBar: CoverageBar,
+    /** Finished pages over all 604. */
+    val pagesBar: CoverageBar,
 )
 
 data class ReaderUiState(
@@ -183,6 +188,10 @@ data class ReaderUiState(
     val khatmMeters: KhatmMeters? = null,
     /** True for about three seconds after today's pages of the khatm reach its daily goal. */
     val khatmGoalReached: Boolean = false,
+    /** Khatm entry: the khatm is finished, read-only history (owner, 2026-12-12): nothing is marked. */
+    val khatmComplete: Boolean = false,
+    /** True for about three seconds after the khatm's last ayah is read in this reader. */
+    val khatmJustCompleted: Boolean = false,
     val firstUnread: AyahId? = null,
     val scrollRequest: ScrollRequest? = null,
     /** Where the player is in this reader; null when nothing is loaded or the audio is another reader's. */
@@ -214,6 +223,7 @@ data class ReaderUiState(
      */
     /** "Mark page" at the divider [row]: not inside a bookmark, which has its own Mark read at its end. */
     fun pageMarkOffered(row: Int): Boolean {
+        if (khatmComplete) return false
         val divider = model?.rows?.getOrNull(row) ?: return false
         if (model.segments.getOrNull(divider.segment)?.context is ReadContext.Bookmark) return false
         return pageAboveHasUnread(row)
@@ -331,6 +341,9 @@ class ReaderViewModel @AssistedInject constructor(
     private val rankReached = RankReachedDetector()
     private var reachedJob: Job? = null
     private val khatmGoal = DailyGoalDetector()
+
+    /** Null until the khatm's first state is known: a khatm already finished on opening is no news. */
+    private var khatmWasComplete: Boolean? = null
     private var khatmGoalJob: Job? = null
 
     /** Rows on screen, as the list last reported them. */
@@ -565,28 +578,43 @@ class ReaderViewModel @AssistedInject constructor(
         viewModelScope.launch {
             val progress = withContext(io) { khatmProgress.get() }
             val idx = withContext(io) { index.get() }
-            val place = firstVisible.filterNotNull().map { idx.ref(it).surah to idx.juzOf(it) }.distinctUntilChanged()
-            val covered = _state.map { it.covered }.distinctUntilChanged()
-            combine(progress.observe(route.id).filterNotNull(), place, covered) { snapshot, (surah, juz), ayahs ->
-                val assumed = snapshot.khatm.assumedCoveredUpTo
-                snapshot to KhatmMeters(
+            progress.observe(route.id).filterNotNull().collect { snapshot ->
+                val meters = KhatmMeters(
                     todayPages = snapshot.todayPages,
                     dailyPages = snapshot.khatm.dailyPages,
                     goalMet = snapshot.todayGoalMet,
-                    surah = KhatmProgress.coverage(idx.surahRange(surah), ayahs, assumed),
-                    juz = KhatmProgress.coverage(idx.juzRange(juz), ayahs, assumed),
-                    whole = snapshot.wholeBar,
+                    surah = idx.surah(snapshot.currentSurah),
+                    surahBar = snapshot.surahBar,
+                    juz = snapshot.currentJuz,
+                    juzBar = snapshot.juzBar,
+                    pagesBar = CoverageBar(Quran.PAGE_COUNT - snapshot.remainingPages, Quran.PAGE_COUNT),
                 )
-            }.collect { (snapshot, meters) ->
                 _state.update {
                     it.copy(
                         resume = snapshot.resume,
                         firstUnread = snapshot.firstUnread.takeIf { snapshot.firstUnreadDiffersFromResume },
                         khatmMeters = meters,
+                        khatmComplete = snapshot.isComplete,
                     )
                 }
-                if (khatmGoal.onDay(snapshot.today, snapshot.todayGoalMet)) showKhatmGoalReached()
+                val wasComplete = khatmWasComplete
+                khatmWasComplete = snapshot.isComplete
+                if (wasComplete == false && snapshot.isComplete) {
+                    showKhatmCompleted()
+                } else if (khatmGoal.onDay(snapshot.today, snapshot.todayGoalMet)) {
+                    showKhatmGoalReached()
+                }
             }
+        }
+    }
+
+    /** The last ayah of the khatm was just read here (owner, 2026-12-12): a gold moment, then read-only. */
+    private fun showKhatmCompleted() {
+        khatmGoalJob?.cancel()
+        khatmGoalJob = viewModelScope.launch {
+            _state.update { it.copy(khatmGoalReached = false, khatmJustCompleted = true) }
+            delay(RankReachedDetector.SHOWN_FOR_MILLIS)
+            _state.update { it.copy(khatmJustCompleted = false) }
         }
     }
 
@@ -669,38 +697,38 @@ class ReaderViewModel @AssistedInject constructor(
     // ---- Counting -------------------------------------------------------------------------------
 
     /** The check: +1, always — except that a khatm tick that skips ahead asks first (§4.2.1). */
-    fun onCheck(row: ReaderRow.Ayah) = act {
+    fun onCheck(row: ReaderRow.Ayah) = mark {
         val context = row.context
         if (context is ReadContext.Khatm) {
             val gap = tracker.khatmGap(context.id, row.id)
             if (gap != null) {
                 _state.update { it.copy(dialog = ReaderDialog.KhatmSkip(row, gap)) }
-                return@act
+                return@mark
             }
         }
         tracker.mark(row.id, context, ReadMethod.TAP)
     }
 
     /** "Mark n ayahs": fills the whole unread run that ends at the tapped ayah, or at the page's end. */
-    fun onSkipMarkAll() = act {
-        when (val dialog = takeDialog<ReaderDialog>() ?: return@act) {
+    fun onSkipMarkAll() = mark {
+        when (val dialog = takeDialog<ReaderDialog>() ?: return@mark) {
             is ReaderDialog.KhatmSkip -> offerUndo(tracker.markRange(dialog.gap, dialog.row.context, ReadMethod.BULK, RangeMode.FILL))
             is ReaderDialog.KhatmPageSkip -> markPage(dialog.gap, dialog.segment)
         }
     }
 
     /** "Only this ayah" / "Only page n": the khatm is resumed from a jumped-to position. */
-    fun onSkipOnlyThis() = act {
-        when (val dialog = takeDialog<ReaderDialog>() ?: return@act) {
+    fun onSkipOnlyThis() = mark {
+        when (val dialog = takeDialog<ReaderDialog>() ?: return@mark) {
             is ReaderDialog.KhatmSkip -> tracker.mark(dialog.row.id, dialog.row.context, ReadMethod.TAP)
             is ReaderDialog.KhatmPageSkip -> bulk.get().page(dialog.page)?.let { markPage(it, dialog.segment) }
         }
     }
 
-    fun onMarkUpToHere(row: ReaderRow.Ayah) = act {
+    fun onMarkUpToHere(row: ReaderRow.Ayah) = mark {
         if (_state.value.segmentGroups.getOrNull(row.segment) != null) {
             markGroupUpTo(row)
-            return@act
+            return@mark
         }
         val scopeStart = scopeStarts.getOrNull(row.segment) ?: row.id
         val range = bulk.get().upToHere(row.id, row.context, scopeStart)
@@ -749,16 +777,16 @@ class ReaderViewModel @AssistedInject constructor(
     // ---- Mark page, log a full reading ---------------------------------------------------------------
 
     /** "Mark page": the unread ayahs of [page] that lie in the scope of segment [segment]; offers Undo. */
-    fun onMarkPage(page: Int, segment: Int) = act {
-        val target = model?.segments?.getOrNull(segment) ?: return@act
-        val range = bulk.get().page(page, target.range) ?: return@act
+    fun onMarkPage(page: Int, segment: Int) = mark {
+        val target = model?.segments?.getOrNull(segment) ?: return@mark
+        val range = bulk.get().page(page, target.range) ?: return@mark
         val context = target.context
         // In a khatm, a page marked past unread ayahs asks first, as a tick does (owner, 2026-11-28).
         if (context is ReadContext.Khatm) {
             val gap = tracker.khatmGap(context.id, range.start)
             if (gap != null && gap.start < range.start) {
                 _state.update { it.copy(dialog = ReaderDialog.KhatmPageSkip(page, segment, AyahRange(gap.start, range.end))) }
-                return@act
+                return@mark
             }
         }
         markPage(range, segment)
@@ -771,12 +799,12 @@ class ReaderViewModel @AssistedInject constructor(
     }
 
     /** "Mark surah read": one reading for each unread ayah of [surah] inside the segment's scope. */
-    fun onMarkSurah(surah: Int, segment: Int) = act {
-        val target = model?.segments?.getOrNull(segment) ?: return@act
-        val whole = quran?.surahRange(surah) ?: return@act
+    fun onMarkSurah(surah: Int, segment: Int) = mark {
+        val target = model?.segments?.getOrNull(segment) ?: return@mark
+        val whole = quran?.surahRange(surah) ?: return@mark
         val from = maxOf(whole.start.value, target.range.start.value)
         val to = minOf(whole.end.value, target.range.end.value)
-        if (from > to) return@act
+        if (from > to) return@mark
         offerUndo(tracker.markRange(AyahRange(AyahId(from), AyahId(to)), target.context, ReadMethod.BULK, RangeMode.FILL))
     }
 
@@ -982,6 +1010,9 @@ class ReaderViewModel @AssistedInject constructor(
     }
 
     /** A user action. A domain failure (a bookmark deleted meanwhile, …) leaves the screen as it is. */
+    /** A marking action: none in a finished khatm, which is read-only history (owner, 2026-12-12). */
+    private fun mark(block: suspend () -> Unit): Job = act { if (!_state.value.khatmComplete) block() }
+
     private fun act(block: suspend () -> Unit): Job = viewModelScope.launch {
         try {
             block()

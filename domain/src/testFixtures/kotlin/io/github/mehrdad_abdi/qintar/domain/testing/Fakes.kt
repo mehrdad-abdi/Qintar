@@ -245,6 +245,12 @@ class FakeReadLogStore : ReadLogStore, Restorable {
     override fun observeNewestEvent(context: ReadContext): Flow<ReadEvent?> =
         observe { s -> s.events.filter { it.context == context }.maxWithOrNull(byRecording) }
 
+    override fun observeFirstEvents(context: ReadContext): Flow<List<ReadEvent>> = observe { s ->
+        s.events.filter { it.context == context }.groupBy { it.ayahId }
+            .map { (_, rows) -> rows.minWith(compareBy<ReadEvent>({ it.day }, { it.readAt }, { it.id })) }
+            .sortedBy { it.ayahId }
+    }
+
     override fun observeAyahDayCounts(
         context: ReadContext,
         range: AyahRange,

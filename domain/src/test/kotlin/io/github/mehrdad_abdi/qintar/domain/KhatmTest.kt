@@ -38,6 +38,10 @@ class KhatmTest {
     private suspend fun fill(khatm: Long, from: Int, to: Int) =
         app.tracker.markRange(AyahRange.of(from, to), ReadContext.Khatm(khatm), ReadMethod.BULK, RangeMode.FILL)
 
+    /** One more reading of every ayah in the range, covered or not. */
+    private suspend fun reread(khatm: Long, from: Int, to: Int) =
+        app.tracker.markRange(AyahRange.of(from, to), ReadContext.Khatm(khatm), ReadMethod.BULK, RangeMode.ADD)
+
     // ---- coverage and position ----
 
     @Test
@@ -68,13 +72,30 @@ class KhatmTest {
     }
 
     @Test
-    fun `the resume position follows the most recently recorded mark, not the furthest one`() = runTest {
+    fun `the resume position follows the most recently covered ayah, not the furthest one`() = runTest {
+        val id = startKhatm()
+        fill(id, 1, 10)
+        app.clock.advanceMinutes(1)
+        tap(id, 500)
+        app.clock.advanceMinutes(1)
+        fill(id, 11, 20)
+
+        assertEquals("ayahs 11–20 were covered last", AyahId(21), snapshot(id).resume)
+    }
+
+    @Test
+    fun `reading a covered ayah again does not move the resume position (owner, 2026-12-12)`() = runTest {
         val id = startKhatm()
         fill(id, 1, 50)
         app.clock.advanceMinutes(1)
         tap(id, 10)
+        app.clock.advanceDays(1)
+        reread(id, 1, 7)
 
-        assertEquals("a re-reading of ayah 10 was the last thing marked", AyahId(11), snapshot(id).resume)
+        val k = snapshot(id)
+        assertEquals("re-reading ayah 10 and surah 1 leaves the khatm where it was", AyahId(51), k.resume)
+        assertEquals(50, k.coveredAyahs)
+        assertEquals("but the re-reading still counts for the day", 7, app.totals.today())
     }
 
     @Test
@@ -123,8 +144,8 @@ class KhatmTest {
 
         val k = snapshot(id)
         assertEquals(1, k.coveredAyahs)
-        assertEquals(2, k.todayAyahs)
-        assertEquals(2, app.totals.today())
+        assertEquals("the khatm's day counts the ayah once", 1, k.todayAyahs)
+        assertEquals("the day's total counts both readings", 2, app.totals.today())
     }
 
     @Test
@@ -251,8 +272,9 @@ class KhatmTest {
     // ---- statistics, bars, pace ----
 
     @Test
-    fun `pages read per day are the sum of each read ayah's share of its page`() = runTest {
+    fun `a page counts on the day it is finished (owner, 2026-12-12)`() = runTest {
         val id = startKhatm()
+        val first = today
         val page1 = app.index.pageRange(1)
         val page2 = app.index.pageRange(2)
         fill(id, page1.start.value, page1.end.value)
@@ -263,7 +285,49 @@ class KhatmTest {
         val day = snapshot(id).days.single()
         assertEquals(today, day.day)
         assertEquals(page1.size + half, day.ayahs)
-        assertEquals(1.0 + half.toDouble() / page2.size, day.pages, 1e-9)
+        assertEquals("page 2 is not finished yet", 1, day.pages)
+        assertEquals(1, snapshot(id).todayPages)
+
+        app.clock.advanceDays(1)
+        fill(id, page2.start.value + half, page2.end.value)
+        val days = snapshot(id).days
+        assertEquals(listOf(first, today), days.map { it.day })
+        assertEquals("page 2 is finished on the second day", listOf(1, 1), days.map { it.pages })
+    }
+
+    @Test
+    fun `only pages read for the first time in the khatm count for its day (owner, 2026-12-12)`() = runTest {
+        // Monday pages 1–4; Tuesday pages 1–4 again and then pages 5–6: Tuesday is 2 pages, not 6.
+        val id = startKhatm(dailyPages = 4f)
+        val endOf = { page: Int -> app.index.pageRange(page).end.value }
+        fill(id, 1, endOf(4))
+        assertEquals(4, snapshot(id).todayPages)
+        app.clock.advanceDays(1)
+
+        reread(id, 1, endOf(4))
+        val reread = snapshot(id)
+        assertEquals("re-reading old pages is no progress in the khatm", 0, reread.todayPages)
+        assertEquals(0, reread.todayAyahs)
+        assertEquals(0f, reread.todayGoalFraction!!, 1e-6f)
+        fill(id, app.index.pageRange(5).start.value, endOf(6))
+
+        val k = snapshot(id)
+        assertEquals(2, k.todayPages)
+        assertEquals(0.5f, k.todayGoalFraction!!, 1e-6f)
+        assertFalse(k.todayGoalMet)
+        assertEquals(listOf(4, 2), k.days.map { it.pages })
+        assertEquals("the day's total still counts everything read: pages 1–4 again, then 5–6", endOf(6), app.totals.today())
+    }
+
+    @Test
+    fun `a page begun before the khatm's start counts once the rest of it is read`() = runTest {
+        val page3 = app.index.pageRange(3)
+        val id = startKhatm(from = AyahId(page3.start.value + 1))
+        assertEquals("pages 1–2 are assumed, not read", 0, snapshot(id).todayPages)
+
+        fill(id, page3.start.value + 1, page3.end.value)
+        assertEquals(1, snapshot(id).todayPages)
+        assertEquals(Quran.PAGE_COUNT - 3, snapshot(id).remainingPages)
     }
 
     @Test
@@ -366,7 +430,7 @@ class KhatmTest {
         val endOfPage100 = app.index.pageRange(100).end.value
         fill(id, 1, endOfPage100)
         assertEquals("504 pages left", today.plusDays(126), snapshot(id).projectedFinish)
-        assertEquals(504.0, snapshot(id).remainingPages, 1e-6)
+        assertEquals(504, snapshot(id).remainingPages)
     }
 
     @Test
@@ -385,7 +449,7 @@ class KhatmTest {
     @Test
     fun `falling short of the daily goal is never reported as anything but progress`() = runTest {
         val id = startKhatm(dailyPages = 20f)
-        tap(id, 1)
+        fill(id, 1, app.index.pageRange(1).end.value)
 
         val k = snapshot(id)
         assertTrue(k.todayGoalFraction!! > 0f && k.todayGoalFraction!! < 1f)

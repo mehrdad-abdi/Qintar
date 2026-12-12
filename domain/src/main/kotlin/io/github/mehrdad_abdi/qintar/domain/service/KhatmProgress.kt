@@ -1,6 +1,5 @@
 package io.github.mehrdad_abdi.qintar.domain.service
 
-import io.github.mehrdad_abdi.qintar.domain.model.AyahDayCount
 import io.github.mehrdad_abdi.qintar.domain.model.AyahId
 import io.github.mehrdad_abdi.qintar.domain.model.AyahRange
 import io.github.mehrdad_abdi.qintar.domain.model.Khatm
@@ -30,13 +29,16 @@ data class CoverageBar(val covered: Int, val total: Int) {
     val fraction: Float get() = if (total == 0) 0f else covered.toFloat() / total
 }
 
-/** One reading day of a khatm (R-KHT-3). */
+/**
+ * One reading day of a khatm (R-KHT-3). Only first readings count (owner, 2026-12-12): the khatm's goal
+ * is new pages, so reading an ayah of the khatm again counts for the day's total but not here.
+ */
 data class KhatmDay(
     val day: LocalDate,
-    /** Events in this khatm that day; re-readings count. */
+    /** Ayahs read for the first time in this khatm that day. */
     val ayahs: Int,
-    /** Σ over those events of 1 / ayahsOnPage(page of the ayah). */
-    val pages: Double,
+    /** Pages finished that day: a page counts on the day its last unread ayah is read (owner, 2026-12-12). */
+    val pages: Int,
 )
 
 /** Shown on the completion screen. */
@@ -53,7 +55,10 @@ data class KhatmSnapshot(
     val khatm: Khatm,
     val today: LocalDate,
     val coveredAyahs: Int,
-    /** The ayah after the most recently recorded event; null when that event was the last ayah of the Quran and nothing is left unread. */
+    /**
+     * The ayah after the most recently covered one (a re-reading moves nothing, owner 2026-12-12); null
+     * when that was the last ayah of the Quran and nothing is left unread.
+     */
     val resume: AyahId?,
     /** The smallest uncovered ayah; null when complete. */
     val firstUnread: AyahId?,
@@ -68,7 +73,8 @@ data class KhatmSnapshot(
     val juzBar: CoverageBar,
     /** Covered share of each of the 30 juz, for the strip in Khatm detail. */
     val juzCoverage: List<Float>,
-    val remainingPages: Double,
+    /** Pages with an ayah still unread. */
+    val remainingPages: Int,
     /** Null when complete, or when there is neither a goal nor any reading to estimate a pace from. */
     val projectedFinish: LocalDate?,
     val completion: KhatmCompletion?,
@@ -79,16 +85,14 @@ data class KhatmSnapshot(
 
     val todayAyahs: Int get() = days.lastOrNull { it.day == today }?.ayahs ?: 0
 
-    val todayPages: Double get() = days.lastOrNull { it.day == today }?.pages ?: 0.0
+    /** Pages finished today in this khatm. */
+    val todayPages: Int get() = days.lastOrNull { it.day == today }?.pages ?: 0
 
-    /** Pages read today ÷ the daily goal. Null (bar hidden) without a goal; may exceed 1. */
-    val todayGoalFraction: Float? get() = khatm.dailyPages?.let { (todayPages / it).toFloat() }
+    /** Pages finished today ÷ the daily goal. Null (bar hidden) without a goal; may exceed 1. */
+    val todayGoalFraction: Float? get() = khatm.dailyPages?.let { todayPages / it }
 
-    /**
-     * Today's pages have reached the daily goal (false without one). Pages are summed per page, so a
-     * goal met exactly compares equal; the tolerance only absorbs the dust of fractional pages.
-     */
-    val todayGoalMet: Boolean get() = khatm.dailyPages?.let { todayPages + KhatmProgress.PAGE_TOLERANCE >= it } ?: false
+    /** Today's pages have reached the daily goal (false without one). */
+    val todayGoalMet: Boolean get() = khatm.dailyPages?.let { todayPages >= it } ?: false
 
     /** "First unread" is offered as a jump only when it is somewhere else than the resume position. */
     val firstUnreadDiffersFromResume: Boolean get() = firstUnread != null && firstUnread != resume
@@ -110,11 +114,10 @@ class KhatmProgress @Inject constructor(
     private fun observe(khatm: Khatm): Flow<KhatmSnapshot> {
         val context = ReadContext.Khatm(khatm.id)
         return combine(
-            log.observeDistinctAyahs(context, AyahRange.ALL),
+            log.observeFirstEvents(context),
             log.observeNewestEvent(context),
-            log.observeAyahDayCounts(context, AyahRange.ALL, null, null),
             clock.todayFlow,
-        ) { covered, newest, dayCounts, today -> compute(khatm, covered, newest, dayCounts, today, index) }
+        ) { firstEvents, newest, today -> compute(khatm, firstEvents, newest, today, index) }
     }
 
     suspend fun snapshot(khatmId: Long): KhatmSnapshot? = observe(khatmId).first()
@@ -141,8 +144,6 @@ class KhatmProgress @Inject constructor(
     }
 
     companion object {
-        internal const val PAGE_TOLERANCE = 1e-6
-
         /**
          * How much of [range] a khatm covers, by the same rule as its bars: an ayah with an event of the
          * khatm, or one before where the khatm was started from. The reader uses it for the surah and juz
@@ -154,56 +155,66 @@ class KhatmProgress @Inject constructor(
         /** Days of reading the pace is averaged over when the khatm has no daily goal. */
         const val PACE_WINDOW_DAYS = 7
 
-        /** Σ over pages of (ayah readings on the page ÷ ayahs on the page): §4.6's deterministic "pages". */
-        private fun pagesOf(ayahsPerPage: IntArray, index: QuranIndex): Double {
-            var pages = 0.0
-            for (page in 1..Quran.PAGE_COUNT) {
-                if (ayahsPerPage[page] != 0) pages += ayahsPerPage[page].toDouble() / index.ayahsOnPage(page)
-            }
-            return pages
-        }
-
         /**
-         * The derivation itself.
+         * The derivation itself. A khatm counts each ayah once, on its first reading (owner, 2026-12-12):
+         * position, days and pages come from [firstEvents] alone; reading again is still a reading for
+         * the day's total, but no progress in the khatm.
          *
-         * @param eventAyahs ayahs with at least one event in this khatm, on any day.
-         * @param newest the khatm's most recently recorded event.
-         * @param dayCounts events of this khatm per (ayah, day).
+         * @param firstEvents each ayah's first event in this khatm (see [ReadLogStore.observeFirstEvents]).
+         * @param newest the khatm's most recently recorded event, re-readings included: its last activity.
          */
         fun compute(
             khatm: Khatm,
-            eventAyahs: Set<AyahId>,
+            firstEvents: List<ReadEvent>,
             newest: ReadEvent?,
-            dayCounts: List<AyahDayCount>,
             today: LocalDate,
             index: QuranIndex,
         ): KhatmSnapshot {
+            val assumed = khatm.assumedCoveredUpTo
             val covered = BooleanArray(Quran.AYAH_COUNT + 1)
-            for (id in 1..khatm.assumedCoveredUpTo) covered[id] = true
-            for (ayah in eventAyahs) covered[ayah.value] = true
+            for (id in 1..assumed) covered[id] = true
+            // Day an ayah was first read; an ayah of the assumed start read later is no progress.
+            val firstDay = arrayOfNulls<LocalDate>(Quran.AYAH_COUNT + 1)
+            var newestFirst: ReadEvent? = null
+            for (event in firstEvents) {
+                val id = event.ayahId.value
+                if (id <= assumed) continue
+                covered[id] = true
+                firstDay[id] = event.day
+                if (newestFirst == null || compareValuesBy(event, newestFirst, { it.readAt }, { it.id }) > 0) newestFirst = event
+            }
 
             var coveredCount = 0
             var firstUnread = 0
-            val uncoveredOnPage = IntArray(Quran.PAGE_COUNT + 1)
             for (id in 1..Quran.AYAH_COUNT) {
-                if (covered[id]) {
-                    coveredCount++
-                } else {
-                    if (firstUnread == 0) firstUnread = id
-                    uncoveredOnPage[index.pageOf(AyahId(id))]++
-                }
+                if (covered[id]) coveredCount++ else if (firstUnread == 0) firstUnread = id
             }
-            // Summed per page rather than per ayah, so that a whole page is exactly 1.0 and day counts
-            // derived from it ("151 days left") do not wobble on floating-point dust.
-            val remainingPages = pagesOf(uncoveredOnPage, index)
             val complete = coveredCount == Quran.AYAH_COUNT
             val firstUnreadId = AyahId.orNull(firstUnread)
 
-            // Only marking moves the resume position; with no marks yet it is the start chosen for the khatm.
-            val resume = if (newest != null) {
-                newest.ayahId.next() ?: firstUnreadId
+            // A page is finished on the day its last unread ayah is first read; a page wholly within the
+            // assumed start was never read in this khatm and counts on no day.
+            var remainingPages = 0
+            val finishedOn = HashMap<LocalDate, Int>()
+            for (page in 1..Quran.PAGE_COUNT) {
+                var finished: LocalDate? = null
+                var unread = false
+                for (id in index.pageRange(page).ids) {
+                    if (!covered[id]) { unread = true; break }
+                    val day = firstDay[id] ?: continue
+                    if (finished == null || day > finished) finished = day
+                }
+                when {
+                    unread -> remainingPages++
+                    finished != null -> finishedOn.merge(finished, 1, Int::plus)
+                }
+            }
+
+            // Only a newly covered ayah moves the resume position; with none yet it is the start chosen for the khatm.
+            val resume = if (newestFirst != null) {
+                newestFirst.ayahId.next() ?: firstUnreadId
             } else {
-                AyahId.orNull(khatm.assumedCoveredUpTo + 1)
+                AyahId.orNull(assumed + 1)
             }
 
             val position = resume ?: AyahId.LAST
@@ -211,14 +222,13 @@ class KhatmProgress @Inject constructor(
             val juz = index.juzOf(position)
             fun bar(range: AyahRange) = CoverageBar(range.ids.count { covered[it] }, range.size)
 
-            val days = dayCounts.groupBy { it.day }.map { (day, rows) ->
-                val readOnPage = IntArray(Quran.PAGE_COUNT + 1)
-                for (row in rows) readOnPage[index.pageOf(row.ayahId)] += row.count
-                KhatmDay(day = day, ayahs = rows.sumOf { it.count }, pages = pagesOf(readOnPage, index))
-            }.sortedBy { it.day }
+            val ayahsOn = firstDay.filterNotNull().groupingBy { it }.eachCount()
+            val days = (ayahsOn.keys + finishedOn.keys).sorted().map { day ->
+                KhatmDay(day = day, ayahs = ayahsOn[day] ?: 0, pages = finishedOn[day] ?: 0)
+            }
 
             val pagesPerDay: Double? = khatm.dailyPages?.toDouble()
-                ?: days.takeLast(PACE_WINDOW_DAYS).takeIf { it.isNotEmpty() }?.map { it.pages }?.average()
+                ?: days.takeLast(PACE_WINDOW_DAYS).takeIf { it.isNotEmpty() }?.map { it.pages.toDouble() }?.average()
             val projectedFinish = if (complete || pagesPerDay == null || pagesPerDay <= 0.0) {
                 null
             } else {

@@ -225,7 +225,7 @@ class KhatmScreensTest {
         openDetail(khatm.id)
 
         compose.onNodeWithText("Khatm complete").assertIsDisplayed()
-        compose.onNodeWithText("Completed in 1 days").assertIsDisplayed()
+        compose.onNodeWithText("Completed in 1 day").assertIsDisplayed()
         compose.onNodeWithText("Start a new khatm").performClick()
         assertEquals(listOf<Any>(NewKhatmRoute), navigated)
     }

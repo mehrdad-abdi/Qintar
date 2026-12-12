@@ -121,7 +121,7 @@
         <item quantity="many">%1$s علامة</item>
         <item quantity="other">%1$s علامة</item>
     </plurals>
-    <string name="bm_read_all">قراءة الكل</string>
+    <string name="bm_read_selected">قراءة المحدد</string>
     <string name="bm_show_bookmarks">إظهار علاماتها</string>
     <string name="bm_hide_bookmarks">إخفاء علاماتها</string>
 </resources>

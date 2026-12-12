@@ -9,8 +9,8 @@ import java.time.LocalDate
  */
 data class KhatmPlanDay(
     val day: LocalDate,
-    /** Pages read in this khatm on [day]; re-readings count, as in [KhatmDay.pages]. */
-    val pages: Double,
+    /** Pages finished in this khatm on [day], as in [KhatmDay.pages]: new pages only. */
+    val pages: Int,
     /** The daily goal, on a day the khatm was under way; null without a goal or outside its span. */
     val expected: Double?,
     /**
@@ -53,7 +53,7 @@ object KhatmPlan {
         val result = ArrayList<KhatmPlanDay>()
         var day = from
         while (day <= to) {
-            val pages = pagesOn[day] ?: 0.0
+            val pages = pagesOn[day] ?: 0
             val underWay = goal != null && day >= khatm.startedDay && day <= end
             val counted = underWay && day >= start
             if (counted) balance += pages - goal!!

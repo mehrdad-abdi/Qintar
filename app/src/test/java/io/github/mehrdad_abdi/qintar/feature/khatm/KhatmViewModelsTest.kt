@@ -198,7 +198,7 @@ class KhatmViewModelsTest {
         read(goal.id, AyahRange.of(1, 40))
         assertTrue("pages read today count toward the goal", withGoal.state.value.snapshot!!.todayGoalFraction!! > 0f)
         val todayInCalendar = withGoal.state.value.calendar!!.days.single { it.day == app.clock.today() }
-        assertTrue(todayInCalendar.pages > 0.0)
+        assertTrue(todayInCalendar.pages > 0)
     }
 
     @Test
@@ -210,7 +210,7 @@ class KhatmViewModelsTest {
         val calendar = detail.state.value.calendar!!
         val today = calendar.days.single { it.day == app.clock.today() }
         val pages = detail.state.value.snapshot!!.todayPages
-        assertEquals(pages, today.pages, 1e-9)
+        assertEquals(pages, today.pages)
         assertEquals(4.0, today.expected!!, 1e-9)
         assertEquals(pages - 4.0, today.balance!!, 1e-9)
         assertTrue("the khatm began today", calendar.days.filter { it.day < app.clock.today() }.all { it.expected == null })

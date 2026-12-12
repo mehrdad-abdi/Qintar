@@ -29,7 +29,14 @@
     <string name="khatm_section_active">قيد القراءة</string>
     <string name="khatm_section_completed">مكتملة</string>
     <string name="khatm_none_message">لا توجد ختمة قيد القراءة. ابدأ واحدة لتحفظ موضعك في القرآن.</string>
-    <string name="khatm_completed_row">اكتملت %1$s · %2$s يومًا</string>
+    <plurals name="khatm_completed_row">
+        <item quantity="zero">اكتملت %1$s · %2$s يوم</item>
+        <item quantity="one">اكتملت %1$s · يوم واحد</item>
+        <item quantity="two">اكتملت %1$s · يومان</item>
+        <item quantity="few">اكتملت %1$s · %2$s أيام</item>
+        <item quantity="many">اكتملت %1$s · %2$s يومًا</item>
+        <item quantity="other">اكتملت %1$s · %2$s يوم</item>
+    </plurals>
     <string name="khatm_default_name_n">ختمة %1$s</string>
     <string name="khatm_new_title">ختمة جديدة</string>
     <string name="khatm_name_label">الاسم</string>
@@ -58,7 +65,14 @@
     <string name="khatm_goal_dialog_title">صفحات في اليوم</string>
     <string name="khatm_goal_dialog_message">للاسترشاد فقط ولا يمنع القراءة. اتركه فارغًا لعدم وجود هدف.</string>
     <string name="khatm_complete_title">اكتملت الختمة</string>
-    <string name="khatm_complete_days">اكتملت في %1$s يومًا</string>
+    <plurals name="khatm_complete_days">
+        <item quantity="zero">اكتملت في %1$s يوم</item>
+        <item quantity="one">اكتملت في يوم واحد</item>
+        <item quantity="two">اكتملت في يومين</item>
+        <item quantity="few">اكتملت في %1$s أيام</item>
+        <item quantity="many">اكتملت في %1$s يومًا</item>
+        <item quantity="other">اكتملت في %1$s يوم</item>
+    </plurals>
     <string name="khatm_complete_dates">%1$s – %2$s</string>
     <string name="khatm_complete_average">بمعدل %1$s آية في اليوم</string>
     <string name="khatm_start_new">ابدأ ختمة جديدة</string>
