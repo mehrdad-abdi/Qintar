@@ -225,7 +225,9 @@ class ReaderScreenTest {
         compose.onNodeWithContentDescription("Surah 2, ", substring = true).assertExists()
         compose.onNodeWithContentDescription("Juz 1, ", substring = true).assertExists()
         compose.onNodeWithContentDescription("Surah 18, 0%", substring = true).assertDoesNotExist()
-        compose.onNodeWithContentDescription("Quran, 0%", substring = true).assertExists()
+        // The Quran ring counts pages (owner, 2026-12-12): 1 of 604 would round to 0%.
+        compose.onNodeWithContentDescription("Quran, 1 of 604 pages").assertExists()
+        compose.onNodeWithText("1", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("Today's pages done").assertDoesNotExist()
         // No page line any more (owner, 2026-12-12).
         compose.onNodeWithText("of 604", substring = true).assertDoesNotExist()
@@ -263,7 +265,7 @@ class ReaderScreenTest {
         val free = runBlocking { app.khatms.start("Free") }
         open(ReaderRoute.khatm(free.id))
         compose.onNodeWithContentDescription("Today, 0 pages").assertExists()
-        compose.onNodeWithContentDescription(" of ", substring = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Today, 0 of", substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -279,7 +281,7 @@ class ReaderScreenTest {
         compose.waitForIdle()
 
         compose.onNodeWithText("Khatm complete").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Quran, 100%", substring = true).assertExists()
+        compose.onNodeWithContentDescription("Quran, 604 of 604 pages").assertExists()
         compose.onAllNodesWithContentDescription("I read this ayah").assertCountEquals(0)
         compose.onNodeWithText("I finished", substring = true).assertDoesNotExist()
         menu(0).performClick()

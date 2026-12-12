@@ -324,7 +324,7 @@ private const val PAGE_COUNT = 604
 /**
  * The khatm reader's meters (owner, 2026-12-08; 2026-12-12): pages finished today against the daily goal
  * (or just the pages, without one), then how much of the surah and the juz of the khatm's position, and
- * of the whole Quran in pages, it has covered. They follow the khatm, not scrolling. Information only;
+ * of the whole Quran (finished pages, as a count), it has covered. They follow the khatm, not scrolling. Information only;
  * nothing here stops reading past the goal. [completed]: the khatm's last ayah was just read, and
  * every ring fills and pulses together.
  */
@@ -356,11 +356,22 @@ private fun RowScope.KhatmMeterRow(meters: KhatmMeters, goalReached: Boolean, co
     }
     CoverageMeter(surahName(meters.surah), meters.surahBar, completed)
     CoverageMeter(stringResource(R.string.juz_n, formatNumber(meters.juz)), meters.juzBar, completed)
-    CoverageMeter(stringResource(R.string.reader_meter_quran), meters.pagesBar, completed, highlight = completed)
+    // Pages, not a percentage (owner, 2026-12-12): a share of 604 stays at 0% for the first week.
+    val quran = stringResource(R.string.reader_meter_quran)
+    val finished = formatNumber(meters.pagesBar.covered)
+    MiniMeter(
+        value = finished,
+        label = quran,
+        description = "$quran, ${stringResource(R.string.khatm_today_pages, finished, formatNumber(meters.pagesBar.total))}",
+        progress = meters.pagesBar.fraction,
+        done = completed,
+        pulse = completed,
+        highlight = completed,
+    )
 }
 
 @Composable
-private fun RowScope.CoverageMeter(label: String, bar: CoverageBar, completed: Boolean, highlight: Boolean = false) {
+private fun RowScope.CoverageMeter(label: String, bar: CoverageBar, completed: Boolean) {
     val percent = stringResource(R.string.percent, formatNumber((bar.fraction * 100).toInt()))
     MiniMeter(
         value = percent,
@@ -369,7 +380,6 @@ private fun RowScope.CoverageMeter(label: String, bar: CoverageBar, completed: B
         progress = bar.fraction,
         done = completed,
         pulse = completed,
-        highlight = highlight,
     )
 }
 
