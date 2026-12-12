@@ -3,7 +3,8 @@
 Every push to `main` runs `.github/workflows/release.yml`, which builds a signed release APK and
 publishes it as a GitHub release tagged `v<versionName>`. The pull-request workflow refuses a PR
 that does not increase `versionCode`, and the release fails if the tag already exists, so bump
-both `versionCode` and `versionName` in `app/build.gradle.kts`.
+both `versionCode` and `versionName` in `app/build.gradle.kts`. A change that touches only `docs/`,
+`tools/play/` or `.github/` needs no bump and releases nothing.
 
 ## One-time setup: the signing key
 

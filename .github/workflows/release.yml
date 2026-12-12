@@ -4,6 +4,12 @@ name: Release
 on:
   push:
     branches: [main]
+    # A push that changes nothing in the app (docs, store-listing tools, workflows) releases
+    # nothing new: keep this list the same as the version check's in pr.yml.
+    paths-ignore:
+      - 'docs/**'
+      - 'tools/play/**'
+      - '.github/**'
   workflow_dispatch:
 
 permissions:
