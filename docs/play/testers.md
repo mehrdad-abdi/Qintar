@@ -41,11 +41,11 @@ or with a moderator's permission.
 Assalamu alaykum! I've built Qintar, a free Android app that counts the Quran ayahs you read each day and shows the rank your day reached, from the hadith "whoever recites ten ayahs in a night is not written among the heedless…". It has a Quran reader, khatm with a daily goal, bookmarks for your daily wird, recitation, and works offline. No ads, no account, nothing leaves your phone.
 
 Before it can go on Google Play for everyone, Google asks for 12+ people to test it for two weeks. Would you help? You need an Android phone and a Google account:
-1. Join the testers' group: <GROUP LINK>
-2. Open <OPT-IN LINK> and tap "Become a tester"
+1. Join the testers' group: https://groups.google.com/g/qintar-testers
+2. Open https://play.google.com/apps/testing/io.github.mehrdad_abdi.quranbookmarks and tap "Become a tester"
 3. Install Qintar from Google Play from that page, and use it a few times a week for two weeks.
 
-Any feedback, small or big, is welcome: <FEEDBACK CHANNEL>. Jazakum Allahu khayran!
+Any feedback, small or big, is welcome, in any language you like: email <YOUR EMAIL> or post in the group. Jazakum Allahu khayran!
 ```
 
 ### فارسی
@@ -54,11 +54,11 @@ Any feedback, small or big, is welcome: <FEEDBACK CHANNEL>. Jazakum Allahu khayr
 سلام علیکم! «قنطار» را ساخته‌ام؛ برنامه‌ای رایگان برای اندروید که آیه‌هایی را که هر روز می‌خوانید می‌شمارد و نشان می‌دهد امروزتان به کدام رتبه رسیده است، بر اساس این حدیث: «کسی که در یک شب ده آیه بخواند از غافلان نوشته نمی‌شود…». خواندن قرآن، ختم با هدف روزانه، نشان برای وِرد روزانه و پخش تلاوت دارد و بدون اینترنت کار می‌کند. بدون تبلیغ، بدون حساب کاربری، و هیچ اطلاعاتی از گوشی شما بیرون نمی‌رود.
 
 پیش از انتشار عمومی در گوگل‌پلی، گوگل می‌خواهد دست‌کم ۱۲ نفر دو هفته آن را آزمایش کنند. کمکم می‌کنید؟ یک گوشی اندروید و یک حساب گوگل کافی است:
-۱. به گروه آزمایش‌کنندگان بپیوندید: <GROUP LINK>
-۲. این پیوند را باز کنید و «Become a tester» را بزنید: <OPT-IN LINK>
+۱. به گروه آزمایش‌کنندگان بپیوندید: https://groups.google.com/g/qintar-testers
+۲. این پیوند را باز کنید و «Become a tester» را بزنید: https://play.google.com/apps/testing/io.github.mehrdad_abdi.quranbookmarks
 ۳. قنطار را از همان صفحه از گوگل‌پلی نصب کنید و دو هفته، هفته‌ای چند بار با آن کار کنید.
 
-هر نظری، کوچک یا بزرگ، ارزشمند است: <FEEDBACK CHANNEL>. خدا خیرتان بدهد!
+هر نظری، کوچک یا بزرگ، ارزشمند است؛ به هر زبانی که راحت‌ترید بنویسید: به <YOUR EMAIL> ایمیل بزنید یا در گروه بنویسید. خدا خیرتان بدهد!
 ```
 
 ### العربية
@@ -67,9 +67,9 @@ Any feedback, small or big, is welcome: <FEEDBACK CHANNEL>. Jazakum Allahu khayr
 السلام عليكم! صنعتُ «قنطار»، تطبيقًا مجانيًا لأندرويد يحسب الآيات التي تقرؤها كل يوم ويُريك الرتبة التي بلغها يومك، استنادًا إلى الحديث: «مَن قرأ عشر آيات في ليلة لم يُكتب من الغافلين…». فيه قارئ للقرآن، وختمة بهدف يومي، وعلامات لوِردك اليومي، وتلاوات مسموعة، ويعمل دون اتصال. بلا إعلانات، بلا حساب، ولا يخرج شيء من هاتفك.
 
 قبل نشره للجميع على Google Play، تطلب Google أن يجرّبه ١٢ شخصًا على الأقل لمدة أسبوعين. هل تساعدني؟ يكفي هاتف أندرويد وحساب Google:
-١. انضم إلى مجموعة المختبرين: <GROUP LINK>
-٢. افتح الرابط واضغط «Become a tester»: <OPT-IN LINK>
+١. انضم إلى مجموعة المختبرين: https://groups.google.com/g/qintar-testers
+٢. افتح الرابط واضغط «Become a tester»: https://play.google.com/apps/testing/io.github.mehrdad_abdi.quranbookmarks
 ٣. ثبّت قنطار من Google Play من تلك الصفحة، واستخدمه بضع مرات في الأسبوع لمدة أسبوعين.
 
-كل ملاحظة، صغيرة أو كبيرة، مرحَّب بها: <FEEDBACK CHANNEL>. جزاكم الله خيرًا!
+كل ملاحظة، صغيرة أو كبيرة، مرحَّب بها، وبأي لغة تريحك: راسلني على <YOUR EMAIL> أو اكتب في المجموعة. جزاكم الله خيرًا!
 ```
