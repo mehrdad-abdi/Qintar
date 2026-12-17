@@ -45,7 +45,7 @@ Before it can go on Google Play for everyone, Google asks for 12+ people to test
 2. Open https://play.google.com/apps/testing/io.github.mehrdad_abdi.quranbookmarks and tap "Become a tester"
 3. Install Qintar from Google Play from that page, and use it a few times a week for two weeks.
 
-Any feedback, small or big, is welcome, in any language you like: email <YOUR EMAIL> or post in the group. Jazakum Allahu khayran!
+Any feedback, small or big, is welcome, in any language you like: write to the email address shown on the "Become a tester" page, or post in the group. Jazakum Allahu khayran!
 ```
 
 ### فارسی
@@ -58,7 +58,7 @@ Any feedback, small or big, is welcome, in any language you like: email <YOUR EM
 ۲. این پیوند را باز کنید و «Become a tester» را بزنید: https://play.google.com/apps/testing/io.github.mehrdad_abdi.quranbookmarks
 ۳. قنطار را از همان صفحه از گوگل‌پلی نصب کنید و دو هفته، هفته‌ای چند بار با آن کار کنید.
 
-هر نظری، کوچک یا بزرگ، ارزشمند است؛ به هر زبانی که راحت‌ترید بنویسید: به <YOUR EMAIL> ایمیل بزنید یا در گروه بنویسید. خدا خیرتان بدهد!
+هر نظری، کوچک یا بزرگ، ارزشمند است؛ به هر زبانی که راحت‌ترید بنویسید: به نشانی ایمیلی که در صفحهٔ «Become a tester» آمده بفرستید یا در گروه بنویسید. خدا خیرتان بدهد!
 ```
 
 ### العربية
@@ -71,5 +71,5 @@ Any feedback, small or big, is welcome, in any language you like: email <YOUR EM
 ٢. افتح الرابط واضغط «Become a tester»: https://play.google.com/apps/testing/io.github.mehrdad_abdi.quranbookmarks
 ٣. ثبّت قنطار من Google Play من تلك الصفحة، واستخدمه بضع مرات في الأسبوع لمدة أسبوعين.
 
-كل ملاحظة، صغيرة أو كبيرة، مرحَّب بها، وبأي لغة تريحك: راسلني على <YOUR EMAIL> أو اكتب في المجموعة. جزاكم الله خيرًا!
+كل ملاحظة، صغيرة أو كبيرة، مرحَّب بها، وبأي لغة تريحك: راسلني على البريد الظاهر في صفحة «Become a tester» أو اكتب في المجموعة. جزاكم الله خيرًا!
 ```
